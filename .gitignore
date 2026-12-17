@@ -45,4 +45,5 @@ htmlcov/
 data/
 
 # Local AI context docs (not committed)
-# ai-docs/
+ai-docs/
+CLAUDE.md
