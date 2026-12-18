@@ -100,6 +100,9 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("brain", "tools", "BRAIN_TOOLS", "auto", "str"),
     Setting("brain", "tool_calls", "BRAIN_TOOL_CALLS", 3, "int"),
     Setting("brain", "timeout", "BRAIN_TIMEOUT", 60.0, "float"),
+    # -- web search --------------------------------------------------------
+    Setting("web", "enabled", "WEB_SEARCH", False, "bool"),
+    Setting("web", "api_key", "KEENABLE_API_KEY", "", "str", secret=True),
     # -- discord -----------------------------------------------------------
     Setting("discord", "channel_id", "DISCORD_CHANNEL_ID", 0, "int"),
     Setting("discord", "allowed_users", "DISCORD_ALLOWED_USERS", "", "str"),
@@ -113,7 +116,7 @@ SETTINGS: tuple[Setting, ...] = (
 )
 
 #: Sections that map to a dataclass. ``general`` maps to Config fields.
-DATA_SECTIONS = ("audio", "stt", "tts", "memory", "brain", "discord")
+DATA_SECTIONS = ("audio", "stt", "tts", "memory", "brain", "discord", "web")
 SECTIONS = (*DATA_SECTIONS, "general")
 
 
@@ -171,6 +174,14 @@ class MemoryConfig:
 
 
 @dataclass(frozen=True)
+class WebConfig:
+    """Web search is opt-in: keyless works, a key raises the limits."""
+
+    enabled: bool = False
+    api_key: str = ""
+
+
+@dataclass(frozen=True)
 class DiscordConfig:
     """Where the bot listens and who it answers."""
 
@@ -217,6 +228,7 @@ class Config:
     memory: MemoryConfig
     brain: BrainConfig
     discord: DiscordConfig
+    web: WebConfig
     log_level: str
     data_dir: Path
 
@@ -258,6 +270,7 @@ class Config:
             memory=MemoryConfig(**_section(resolved, "memory")),
             brain=BrainConfig(**_section(resolved, "brain")),
             discord=DiscordConfig(**_section(resolved, "discord")),
+            web=WebConfig(**_section(resolved, "web")),
             log_level=str(resolved[("general", "log_level")]),
             data_dir=resolved[("general", "data_dir")],
         )

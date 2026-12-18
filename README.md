@@ -22,6 +22,8 @@ for `kaltsit --text` with the default gemma provider.
 | Text/LLM only (gemma) | `uv sync` |
 | + ElevenLabs TTS | `uv sync --extra elevenlabs` |
 | + dev tools | `uv sync --extra dev` |
+| + web search (Keenable) | `uv sync --extra web` |
+| + Discord bot / voice | `uv sync --extra discord` |
 | Claude brain | `uv pip install anthropic` |
 | OpenRouter brain | `uv pip install openrouter` |
 
@@ -63,6 +65,18 @@ python -m kaltsit --help
 
 `kaltsit --text "..."` constructs only the LLM client, so it's the fastest way to
 check a provider without loading any speech model.
+
+## Web search
+
+Opt-in via `WEB_SEARCH=true`. It adds two tools to the same loop the memory tools
+use — `web_search(query)` and `web_fetch(url, prompt)` — backed by
+[Keenable](https://keenable.ai) (`uv sync --extra web`). Keyless works; put a free
+`KEENABLE_API_KEY` in `.env` for your own rate limit (100k requests/month) and a
+larger fetch batch.
+
+The web tools ride on the same `BRAIN_TOOLS` switch as the memory tools: with
+`BRAIN_TOOLS=off` they are not offered, and a warning is logged if `WEB_SEARCH=true`
+is set alongside it.
 
 ## Discord
 
@@ -141,6 +155,8 @@ The most-touched keys:
 | `stt.api_key` / `tts.api_key` | env only | `STT_API_KEY`, `TTS_API_KEY`; engine-agnostic, never in `config.toml` |
 | `audio.silence_threshold` | `0.009` | env `SILENCE_THRESHOLD`, RMS gate |
 | `audio.input_device` / `audio.output_device` | empty | env `AUDIO_INPUT_DEVICE`, `AUDIO_OUTPUT_DEVICE`; ALSA `hw:` name or index, empty = system default |
+| `web.enabled` | `false` | env `WEB_SEARCH`; adds `web_search`/`web_fetch` to the model's tools |
+| `web.api_key` | `""` | env `KEENABLE_API_KEY` (secret); optional — keyless works, a key raises the limits |
 | `discord.channel_id` | `0` | env `DISCORD_CHANNEL_ID`; guild channel to answer in, `0` = DMs only |
 | `discord.allowed_users` | `""` | env `DISCORD_ALLOWED_USERS`; comma-separated ids, empty = anyone in the right place |
 | `discord.token` | `""` | env `DISCORD_TOKEN` (secret); required by `--discord` |

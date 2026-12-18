@@ -36,6 +36,13 @@ Search before claiming you do not know; never invent memories."""
 
 TOOL_FORCE = "Before answering, call search_facts and search_topics at least once."
 
+WEB_RULES = """Web tools are available. Use them like this:
+- web_search for anything that may have changed since your training: releases,
+  docs, prices, news, people's current roles. Ask short keyword queries.
+- web_fetch to read one result page in full when its snippet is not enough.
+Say where an answer came from (the page or domain). If the search finds nothing
+useful, say so instead of guessing."""
+
 SUMMARY = """Fold this stretch of conversation into one paragraph of running context.
 
 Reply with the paragraph only: plain prose, 80-150 words, no headings, no lists,
@@ -64,6 +71,7 @@ PROMPTS: dict[str, str] = {
     "memory_note": MEMORY_NOTE,
     "tool_rules": TOOL_RULES,
     "tool_force": TOOL_FORCE,
+    "web_rules": WEB_RULES,
     "summary": SUMMARY,
     "fallback_system": FALLBACK_SYSTEM,
     "voice_style": VOICE_STYLE,
@@ -80,6 +88,7 @@ FILE_NAMES: dict[str, str] = {
     "memory_note": "MEMORY_NOTE.md",
     "tool_rules": "TOOL_RULES.md",
     "tool_force": "TOOL_FORCE.md",
+    "web_rules": "WEB.md",
     "summary": "SUMMARY.md",
     "fallback_system": "FALLBACK_SYSTEM.md",
     "voice_style": "VOICE.md",

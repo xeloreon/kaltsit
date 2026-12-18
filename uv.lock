@@ -811,12 +811,16 @@ discord = [
 elevenlabs = [
     { name = "elevenlabs" },
 ]
+web = [
+    { name = "keenable" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "davey", marker = "extra == 'discord'", specifier = ">=0.2" },
     { name = "discord-py", extras = ["voice"], marker = "extra == 'discord'", specifier = ">=2.4" },
     { name = "elevenlabs", marker = "extra == 'elevenlabs'", specifier = ">=1.0" },
+    { name = "keenable", marker = "extra == 'web'", specifier = ">=0.7" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "pyinstaller", marker = "extra == 'dev'", specifier = ">=6" },
     { name = "pyright", marker = "extra == 'dev'", specifier = ">=1.1" },
@@ -825,7 +829,20 @@ requires-dist = [
     { name = "sounddevice", specifier = ">=0.4.6" },
     { name = "soundfile", specifier = ">=0.12" },
 ]
-provides-extras = ["elevenlabs", "discord", "dev"]
+provides-extras = ["elevenlabs", "discord", "web", "dev"]
+
+[[package]]
+name = "keenable"
+version = "0.7.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "httpcore" },
+    { name = "httpx" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/0c/b4/e5ad225b7d05575d6f99d769d99dab0efaa4ceae080801f7b52c9b84b28f/keenable-0.7.0.tar.gz", hash = "sha256:95bb920995d1bedc1fd2222fd38d100210e70f665e906ca0cb1546805619cc13", size = 167237, upload-time = "2026-12-11T10:07:59.535Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/77/6b/940e9cadae976e6fd9ecf97974d14ac31c962684d96b5dfcbf373d0095dd/keenable-0.7.0-py3-none-any.whl", hash = "sha256:30f3bf61228de7da89d80d1d9b1cc32e07e09c7783bb3cc7f96d0b0ba8938798", size = 74611, upload-time = "2026-12-11T10:07:58.144Z" },
+]
 
 [[package]]
 name = "macholib"

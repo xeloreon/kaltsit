@@ -78,15 +78,42 @@ SCHEMAS: list[dict[str, Any]] = [
 ]
 
 
-class Toolbox:
-    """Executes tool calls against the two stores."""
+WEB_SCHEMAS: list[dict[str, Any]] = [
+    _function(
+        "web_search",
+        "Search the live web. Use short keywords, not sentences. Returns titles, "
+        "URLs and snippets.",
+        {"query": {"type": "string", "description": "keywords"}},
+    ),
+    _function(
+        "web_fetch",
+        "Read one web page as markdown. Give a url from web_search, or any page the user mentions.",
+        {
+            "url": {"type": "string", "description": "page url"},
+            "prompt": {
+                "type": "string",
+                "description": "optional: the question to answer from the page",
+            },
+        },
+    ),
+]
 
-    def __init__(self, topics: TopicStore, facts: FactStore) -> None:
+#: A fetched page is simple to ask for twice; the cap keeps the context sane.
+FETCH_CHARS = 6000
+
+
+class Toolbox:
+    """Executes tool calls against the two stores (and the web when enabled)."""
+
+    def __init__(self, topics: TopicStore, facts: FactStore, web: Any = None) -> None:
         self.topics = topics
         self.facts = facts
+        self.web = web
 
     def schemas(self, mode: str) -> list[dict[str, Any]] | None:
-        return SCHEMAS if mode != "off" else None
+        if mode == "off":
+            return None
+        return SCHEMAS + WEB_SCHEMAS if self.web is not None else SCHEMAS
 
     def call(self, name: str, arguments: str, *, source: str = "model") -> str:
         """Run one tool; always returns text, never raises at the model.
@@ -119,6 +146,13 @@ class Toolbox:
         return result
 
     def _handlers(self) -> dict[str, Any]:
+        handlers = self._memory_handlers()
+        if self.web is not None:
+            handlers["web_search"] = self._web_search
+            handlers["web_fetch"] = self._web_fetch
+        return handlers
+
+    def _memory_handlers(self) -> dict[str, Any]:
         return {
             "search_facts": self._search_facts,
             "read_fact": self._read_fact,
@@ -127,6 +161,25 @@ class Toolbox:
             "save_fact": self._save_fact,
             "save_topic": self._save_topic,
         }
+
+    def _web_search(self, args: dict[str, Any]) -> str:
+        query = str(args.get("query") or "").strip()
+        if not query:
+            return "error: web_search needs a query"
+        hits = self.web.search(query)
+        if not hits:
+            return f"no results for {query!r}"
+        return "\n".join(f"- {hit['title']}\n  {hit['url']}\n  {hit['snippet']}" for hit in hits)
+
+    def _web_fetch(self, args: dict[str, Any]) -> str:
+        url = str(args.get("url") or "").strip()
+        if not url:
+            return "error: web_fetch needs a url"
+        prompt = str(args.get("prompt") or "").strip() or None
+        text = self.web.fetch(url, prompt=prompt)
+        if len(text) > FETCH_CHARS:
+            text = text[:FETCH_CHARS] + "\n…[truncated]"
+        return text
 
     def _search_facts(self, args: dict[str, Any]) -> str:
         hits = self.facts.search(str(args.get("query") or ""), limit=3)

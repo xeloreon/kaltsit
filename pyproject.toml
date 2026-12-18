@@ -38,6 +38,11 @@ discord = [
     "davey>=0.2",  # DAVE encryption; Discord refuses voice connections without it
 ]
 
+# Web search / page fetch through Keenable (works keyless; a key raises the limits).
+web = [
+    "keenable>=0.7",
+]
+
 # Everything the app can use, short of dev tooling.
 # (No `all` aggregate: a self-referential extra makes pip look for the
 # unpublished package name. Combine extras instead:

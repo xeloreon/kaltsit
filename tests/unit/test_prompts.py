@@ -18,6 +18,7 @@ class TestPromptRegistry(unittest.TestCase):
             "fallback_system",
             "voice_style",
             "chat_style",
+            "web_rules",
         }
         self.assertEqual(set(prompts.PROMPTS), expected)
         for name, text in prompts.PROMPTS.items():

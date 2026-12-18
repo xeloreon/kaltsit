@@ -173,6 +173,15 @@ def build_agent(config: Config, engine: str | None = None) -> KaltsitAgent:
     # Reload the recent tail so a restart continues the same conversation.
     for user, reply in store.tail(max_turns=config.memory.keep_turns):
         memory.add(user, reply)
+    web = None
+    if config.web.enabled:
+        from kaltsit.api.keenable import KeenableClient
+
+        web = KeenableClient(config.web.api_key)
+        log.info("web search: enabled (%s)", "keyed" if config.web.api_key else "keyless")
+        if config.brain.tools == "off":
+            log.warning("WEB_SEARCH=true but BRAIN_TOOLS=off — web tools will not be offered")
+
     memory_db = config.data_dir / "memory.db"
     topics, facts = TopicStore(memory_db), FactStore(memory_db)
     return KaltsitAgent(
@@ -182,7 +191,7 @@ def build_agent(config: Config, engine: str | None = None) -> KaltsitAgent:
         topics=topics,
         facts=facts,
         summary_at_chars=config.memory.summary_at_chars,
-        toolbox=Toolbox(topics, facts),
+        toolbox=Toolbox(topics, facts, web),
         tool_mode=config.brain.tools,
         max_tool_calls=config.brain.tool_calls,
         prompts=prompts,
