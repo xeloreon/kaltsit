@@ -32,10 +32,13 @@ elevenlabs = [
     "elevenlabs>=1.0",
 ]
 
-# Discord bot (text chat today; voice needs the same extra plus ffmpeg on PATH).
+# Discord bot: text chat plus a voice channel (hear and speak).
+# py-cord from a pinned master commit: its DAVE voice *receive* fix (PR #3159) is
+# merged but unreleased — 2.8.0/2.8.1 on PyPI crash when recording starts.
+# shortcut: git pin, switch to the PyPI release once one ships the fix.
 discord = [
-    "discord.py[voice]>=2.4",
-    "davey>=0.2",  # DAVE encryption; Discord refuses voice connections without it
+    # [voice] brings PyNaCl and davey (DAVE encryption), pinned by py-cord itself.
+    "py-cord[voice] @ git+https://github.com/Pycord-Development/pycord@777bc23ccc8d000cf56248726e25bfa0dc61c49f",
 ]
 
 # Web search / page fetch through Keenable (works keyless; a key raises the limits).

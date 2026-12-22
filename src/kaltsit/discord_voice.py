@@ -1,9 +1,7 @@
-"""Speak replies in a Discord voice channel.
+"""Join one Discord voice channel, speak replies into it, and start the recorder.
 
-One-way on purpose: discord.py 2.x ships no voice *receive* (no sinks, no
-``VoiceClient.listen``), and modern Discord voice also requires DAVE encryption,
-so hearing the user inside a channel needs a different library. Until that call is
-made, a "call" is text in, voice out.
+Hearing lives in :mod:`kaltsit.discord_listen`; this module only owns the
+connection and the outgoing audio.
 """
 
 from __future__ import annotations
@@ -60,6 +58,15 @@ class DiscordVoice:
             raise ConfigError(f"DISCORD_VOICE_CHANNEL_ID {self.channel_id} is not a voice channel")
         self.voice_client = await channel.connect()
         log.info("Discord voice: joined %s", channel)
+
+    def listen(self, sink: Any) -> None:
+        """Start py-cord's recorder into ``sink``; logs if it ever stops on an error."""
+
+        def stopped(exc: Exception | None) -> None:
+            if exc is not None:
+                log.warning("Discord voice: recording stopped: %s", exc)
+
+        self.voice_client.start_recording(sink, stopped)
 
     async def speak(self, text: str) -> None:
         """Synthesize and play ``text``; a no-op when the bot is not in a channel."""
