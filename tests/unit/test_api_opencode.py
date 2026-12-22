@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from kaltsit.api.chat_completions.client import USER_AGENT
 from kaltsit.api.opencode import OpenCodeClient
-from kaltsit.errors import ConfigError, ProviderError
+from kaltsit.utils.errors import ConfigError, ProviderError
 
 
 class TestUrl(unittest.TestCase):

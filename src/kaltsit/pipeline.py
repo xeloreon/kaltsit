@@ -12,7 +12,7 @@ from typing import Any, Protocol
 
 from kaltsit.brain.agent import KaltsitAgent
 from kaltsit.config import Config
-from kaltsit.errors import KaltsitError
+from kaltsit.utils.errors import KaltsitError
 
 log = logging.getLogger(__name__)
 

@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 
 from kaltsit.api.openrouter import OpenRouterClient
-from kaltsit.errors import ConfigError, ProviderError
+from kaltsit.utils.errors import ConfigError, ProviderError
 
 
 class FakeChat:

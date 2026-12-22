@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from kaltsit.errors import ConfigError
+from kaltsit.utils.errors import ConfigError
 
 PERSONA = (
     "Your name is Kal'tsit — she/her, the Arknights character's voice: calm, warm, and precise. "

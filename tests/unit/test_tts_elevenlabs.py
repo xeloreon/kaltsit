@@ -6,9 +6,9 @@ import unittest
 from unittest import mock
 
 from kaltsit.config import TtsConfig
-from kaltsit.errors import ConfigError
 from kaltsit.tts import ENGINES, build_tts
 from kaltsit.tts.elevenlabs import ElevenLabsTTS
+from kaltsit.utils.errors import ConfigError
 
 
 def config(**overrides) -> TtsConfig:

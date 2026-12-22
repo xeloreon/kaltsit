@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from kaltsit.api.types import Completion, Message
-from kaltsit.errors import ConfigError, ProviderError
+from kaltsit.utils.errors import ConfigError, ProviderError
 
 
 class OpenRouterClient:

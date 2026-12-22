@@ -1,0 +1,128 @@
+"""The terminal console: commands, chat mode, call mode, Ctrl+C handling."""
+
+from __future__ import annotations
+
+import unittest
+
+from kaltsit.console import Console
+from kaltsit.utils.errors import ConfigError, ProviderError
+
+
+class Script:
+    """Feeds scripted lines to ``read``; an exception instance is raised instead."""
+
+    def __init__(self, *lines):
+        self.lines = list(lines)
+        self.prompts: list[str] = []
+
+    def __call__(self, prompt):
+        self.prompts.append(prompt)
+        if not self.lines:
+            raise EOFError
+        line = self.lines.pop(0)
+        if isinstance(line, BaseException):
+            raise line
+        return line
+
+
+class FakeAgent:
+    def __init__(self, fail_on=None):
+        self.turns: list[tuple[str, str]] = []
+        self.fail_on = fail_on
+
+    def respond(self, text, *, source):
+        if text == self.fail_on:
+            raise ProviderError("brain down")
+        self.turns.append((text, source))
+        return f"re: {text}"
+
+
+class FakeCall:
+    def __init__(self):
+        self.runs = 0
+
+    def run(self):
+        self.runs += 1
+
+
+class ConsoleCase(unittest.TestCase):
+    def console(self, *lines, agent=None, build_call=None):
+        self.out: list[str] = []
+        self.agent = agent or FakeAgent()
+        self.calls_built = 0
+        self.call = FakeCall()
+
+        def default_build():
+            self.calls_built += 1
+            return self.call
+
+        self.read = Script(*lines)
+        return Console(
+            self.agent,
+            memory_report=lambda: "turns 3\n",
+            config_report=lambda: "[brain]\nengine = opencode\n",
+            build_call=build_call or default_build,
+            read=self.read,
+            write=self.out.append,
+        )
+
+    def text(self):
+        return "\n".join(self.out)
+
+
+class TestCommands(ConsoleCase):
+    def test_reports_with_or_without_slash(self):
+        self.console("/memory", "config", "/quit").run()
+        self.assertIn("turns 3", self.out)
+        self.assertIn("[brain]\nengine = opencode", self.out)
+
+    def test_help_lists_every_command(self):
+        self.console("/help").run()
+        for name in ("/chat", "/call", "/memory", "/config", "/help", "/quit"):
+            self.assertIn(name, self.text())
+
+    def test_unknown_command_says_so(self):
+        self.console("/dance").run()
+        self.assertIn("unknown command '/dance'", self.text())
+
+    def test_quit_stops_reading(self):
+        self.console("/quit", "/memory").run()
+        self.assertNotIn("turns 3", self.out)
+
+    def test_ctrl_c_at_the_prompt_does_not_quit(self):
+        self.console(KeyboardInterrupt(), "/memory").run()
+        self.assertIn("type /quit", self.text())
+        self.assertIn("turns 3", self.out)
+
+
+class TestChat(ConsoleCase):
+    def test_chat_uses_the_chat_style_until_ctrl_c(self):
+        self.console("/chat", "hello", "", "how are you", KeyboardInterrupt(), "/memory").run()
+        self.assertEqual(self.agent.turns, [("hello", "chat"), ("how are you", "chat")])
+        self.assertIn("Kal'tsit> re: hello", self.out)
+        self.assertIn("turns 3", self.out)  # back at the command prompt
+        self.assertIn("you> ", self.read.prompts)
+
+    def test_a_failed_turn_keeps_the_chat_open(self):
+        self.console("/chat", "boom", "still here?", agent=FakeAgent(fail_on="boom")).run()
+        self.assertIn("error: brain down", self.out)
+        self.assertEqual(self.agent.turns, [("still here?", "chat")])
+
+
+class TestCall(ConsoleCase):
+    def test_call_is_built_once_and_reused(self):
+        self.console("/call", "/call").run()
+        self.assertEqual(self.calls_built, 1)
+        self.assertEqual(self.call.runs, 2)
+
+    def test_call_that_cannot_start_reports_why(self):
+        def broken():
+            raise ConfigError("no microphone")
+
+        self.console("/call", "/memory", build_call=broken).run()
+        self.assertIn("call unavailable: no microphone", self.out)
+        self.assertIn("turns 3", self.out)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -15,7 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from kaltsit.errors import ConfigError
+from kaltsit.utils.errors import ConfigError
 
 log = logging.getLogger(__name__)
 

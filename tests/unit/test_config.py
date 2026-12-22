@@ -26,7 +26,7 @@ from kaltsit.config import (
     render_env_example,
     render_toml,
 )
-from kaltsit.errors import ConfigError
+from kaltsit.utils.errors import ConfigError
 
 
 #: Hermetic: no process env, no .env, no config.toml.
@@ -295,9 +295,13 @@ class TestRegistry(unittest.TestCase):
 class TestGeneratedFiles(unittest.TestCase):
     def test_committed_env_example_is_up_to_date(self):
         path = Path(".env.example")
-        self.assertTrue(path.is_file(), "run `make config` to generate .env.example")
+        self.assertTrue(
+            path.is_file(), "run `python -m kaltsit.config --write` to generate .env.example"
+        )
         self.assertEqual(
-            path.read_text(encoding="utf-8"), render_env_example(), "run `make config`"
+            path.read_text(encoding="utf-8"),
+            render_env_example(),
+            "run `python -m kaltsit.config --write`",
         )
 
     def test_render_lists_every_non_secret_env_key(self):

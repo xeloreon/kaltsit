@@ -12,7 +12,7 @@ import unittest
 import numpy as np
 
 from kaltsit.api.elevenlabs.stt import ElevenLabsSttClient, to_wav_bytes
-from kaltsit.errors import ConfigError, TranscriptionError
+from kaltsit.utils.errors import ConfigError, TranscriptionError
 
 SAMPLES = np.array([0.0, 0.5, -0.5, 0.25], dtype=np.float32)
 

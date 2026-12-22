@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 
-from kaltsit.errors import ConfigError, SynthesisError
+from kaltsit.utils.errors import ConfigError, SynthesisError
 
 DEFAULT_OUTPUT_FORMAT = "pcm_24000"
 

@@ -15,7 +15,7 @@ from typing import Any
 
 from kaltsit import __version__
 from kaltsit.api.types import Completion, Message, ToolCall
-from kaltsit.errors import ConfigError, ProviderError
+from kaltsit.utils.errors import ConfigError, ProviderError
 
 log = logging.getLogger(__name__)
 

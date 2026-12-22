@@ -13,7 +13,7 @@ import numpy as np
 
 from kaltsit.api.elevenlabs import ElevenLabsClient
 from kaltsit.api.elevenlabs.client import sample_rate, to_audio
-from kaltsit.errors import ConfigError, SynthesisError
+from kaltsit.utils.errors import ConfigError, SynthesisError
 
 PCM = struct.pack("<4h", 0, 16384, -16384, 32767)
 

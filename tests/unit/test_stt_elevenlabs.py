@@ -8,9 +8,9 @@ from unittest import mock
 import numpy as np
 
 from kaltsit.config import Config, SttConfig
-from kaltsit.errors import ConfigError
 from kaltsit.stt import ENGINES, build_stt
 from kaltsit.stt.elevenlabs import ElevenLabsStt
+from kaltsit.utils.errors import ConfigError
 
 AUDIO = np.zeros(160, dtype=np.float32)
 

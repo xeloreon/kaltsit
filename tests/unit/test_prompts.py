@@ -57,7 +57,7 @@ class TestPromptRegistry(unittest.TestCase):
         import tempfile
         from pathlib import Path
 
-        from kaltsit.errors import ConfigError
+        from kaltsit.utils.errors import ConfigError
 
         directory = Path(tempfile.mkdtemp())
         (directory / "PERSONA.md").write_text("   \n")

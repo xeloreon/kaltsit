@@ -6,6 +6,7 @@ The pipeline talks to this, never to a provider directly.
 from __future__ import annotations
 
 import logging
+import threading
 
 from kaltsit.brain.base import Brain, Message
 from kaltsit.brain.compact import compact
@@ -16,7 +17,7 @@ from kaltsit.brain.prompts import SOURCE_PROMPTS, PromptSet
 from kaltsit.brain.store import TurnSink
 from kaltsit.brain.toolbox import Toolbox
 from kaltsit.brain.topics import TopicStore
-from kaltsit.errors import ProviderError
+from kaltsit.utils.errors import ProviderError
 
 log = logging.getLogger(__name__)
 
@@ -53,13 +54,21 @@ class KaltsitAgent:
         self.toolbox = toolbox
         self.tool_mode = tool_mode
         self.max_tool_calls = max_tool_calls
+        # One Kal'tsit, several front ends (terminal, Discord text, Discord voice):
+        # turns take this lock so memory and the turn file never interleave.
+        self._turn = threading.Lock()
 
     def respond(self, user_text: str, *, source: str = "chat") -> str:
         """Generate a reply, recording the turn only if it succeeded.
 
         ``source`` picks the style prompt: ``voice`` for spoken turns, ``chat``
-        for anything read on a screen.
+        for anything read on a screen. Safe to call from several threads; turns
+        run one at a time.
         """
+        with self._turn:
+            return self._respond(user_text, source)
+
+    def _respond(self, user_text: str, source: str) -> str:
         text = (user_text or "").strip()
         if not text:
             raise ProviderError("cannot respond to empty input")

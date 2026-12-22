@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 import soundfile as sf
 
-from kaltsit.errors import ConfigError, TranscriptionError
+from kaltsit.utils.errors import ConfigError, TranscriptionError
 
 DEFAULT_MODEL = "scribe_v1"
 

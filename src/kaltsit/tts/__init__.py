@@ -12,8 +12,8 @@ from collections.abc import Callable
 from typing import Any
 
 from kaltsit.config import TTS_ENGINES, Config, TtsConfig
-from kaltsit.errors import ConfigError
 from kaltsit.tts.elevenlabs import ElevenLabsTTS
+from kaltsit.utils.errors import ConfigError
 
 ENGINES: dict[str, Callable[[TtsConfig], Any]] = {
     "elevenlabs": ElevenLabsTTS,

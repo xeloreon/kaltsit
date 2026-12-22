@@ -30,7 +30,7 @@ from kaltsit.brain.store import TurnStore
 from kaltsit.brain.toolbox import Toolbox
 from kaltsit.brain.topics import TopicStore
 from kaltsit.config import BRAIN_ENGINES, BrainConfig, Config
-from kaltsit.errors import ConfigError
+from kaltsit.utils.errors import ConfigError
 
 log = logging.getLogger(__name__)
 

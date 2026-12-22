@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import threading
+import time
 import unittest
 
 from kaltsit.brain import prompts
 from kaltsit.brain.agent import KaltsitAgent
 from kaltsit.brain.memory import ConversationMemory
-from kaltsit.errors import ProviderError
+from kaltsit.utils.errors import ProviderError
 
 
 class FakeStore:
@@ -56,6 +58,40 @@ class TestTurnLog(unittest.TestCase):
 
     def test_agent_without_store_still_works(self):
         self.assertEqual(KaltsitAgent(FakeBrain(["ok"])).respond("q"), "ok")
+
+
+class SlowBrain:
+    """Notes how many generate() calls overlap."""
+
+    name = "slow"
+
+    def __init__(self):
+        self.active = 0
+        self.most = 0
+        self.guard = threading.Lock()
+
+    def generate(self, messages):
+        with self.guard:
+            self.active += 1
+            self.most = max(self.most, self.active)
+        time.sleep(0.02)
+        with self.guard:
+            self.active -= 1
+        return "ok"
+
+
+class TestConcurrentTurns(unittest.TestCase):
+    def test_turns_from_several_front_ends_never_overlap(self):
+        store, brain = FakeStore(), SlowBrain()
+        agent = KaltsitAgent(brain, store=store)
+        threads = [threading.Thread(target=agent.respond, args=(f"q{i}",)) for i in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(brain.most, 1)
+        roles = [role for role, _ in store.lines]
+        self.assertEqual(roles, ["user", "assistant"] * 4)  # pairs stay together
 
 
 class TestAgent(unittest.TestCase):

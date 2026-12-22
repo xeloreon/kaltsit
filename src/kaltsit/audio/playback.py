@@ -14,7 +14,7 @@ from kaltsit.audio.devices import (
     resample,
     resolve_device,
 )
-from kaltsit.errors import AudioError, ConfigError
+from kaltsit.utils.errors import AudioError, ConfigError
 
 log = logging.getLogger(__name__)
 

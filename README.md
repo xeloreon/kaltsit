@@ -49,7 +49,7 @@ latency if your speech engine runs locally.
 ## Run
 
 ```bash
-uv run kaltsit            # voice loop
+uv run kaltsit            # console: Discord bot + /chat, /call, /memory, ...
 uv run kaltsit --once -v  # one voice turn, verbose
 uv run kaltsit --text "hi"  # text-only: no mic, no TTS
 ```
@@ -57,10 +57,21 @@ uv run kaltsit --text "hi"  # text-only: no mic, no TTS
 Or via make (`make` picks `.venv` automatically once it exists):
 
 ```bash
-make run                 # voice loop
-make once                # one voice turn, verbose
-make text PROMPT="hi"    # text-only turn: no mic, no TTS
+make run                 # console: Discord bot + terminal commands
 python -m kaltsit --help
+```
+
+`make run` starts everything in one process: the Discord bot in the background (if
+`DISCORD_TOKEN` is set) and a `kaltsit>` prompt in the terminal. All of it shares
+one Kal'tsit and one memory; turns run one at a time.
+
+```
+/chat     typed chat with Kal'tsit (Ctrl+C to come back)
+/call     voice call on this device: mic in, speakers out (Ctrl+C to hang up)
+/memory   memory size: turns, chars, summary, archive
+/config   the effective configuration, secrets masked
+/help     the list
+/quit     stop everything, Discord bot included
 ```
 
 `kaltsit --text "..."` constructs only the LLM client, so it's the fastest way to
@@ -91,8 +102,8 @@ Text chat only for now — the voice channel is a separate job.
    only answers DMs. `DISCORD_ALLOWED_USERS` is a comma-separated id allowlist.
 
 ```bash
-uv sync --extra discord   # installs discord.py
-make discord              # or: kaltsit --discord
+make sync                 # installs py-cord with the other extras
+make run                  # bot in the background; or `kaltsit --discord` for the bot alone
 ```
 
 It shares the same memory, persona and `source="chat"` style as `--text`, so a
@@ -129,7 +140,7 @@ process environment  >  .env  >  optional config.toml  >  defaults in config.py
 
 ```bash
 cp .env.example .env      # every override, already documented
-make config               # regenerate .env.example
+python -m kaltsit.config --write   # regenerate .env.example
 kaltsit --print-config    # what is actually in effect (secrets masked)
 kaltsit --memory-stats    # turns, message chars, summary chars, file + archive size
 ```

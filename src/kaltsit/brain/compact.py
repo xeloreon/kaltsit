@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from kaltsit.brain.base import Brain, Message
 from kaltsit.brain.prompts import SUMMARY
 from kaltsit.brain.store import TurnStore
-from kaltsit.errors import ProviderError
+from kaltsit.utils.errors import ProviderError
 
 log = logging.getLogger(__name__)
 

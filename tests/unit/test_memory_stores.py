@@ -12,7 +12,7 @@ from kaltsit.brain.compact import compact, summarize
 from kaltsit.brain.knowledge import FactStore
 from kaltsit.brain.store import TurnStore
 from kaltsit.brain.topics import TopicStore
-from kaltsit.errors import ProviderError
+from kaltsit.utils.errors import ProviderError
 
 
 class FakeBrain:

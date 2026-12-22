@@ -10,7 +10,7 @@ import sounddevice as sd
 from kaltsit.audio.devices import describe_device, device_rate, resample, resolve_device
 from kaltsit.audio.vad import SpeechSegmenter, VadConfig
 from kaltsit.config import AudioConfig
-from kaltsit.errors import AudioError
+from kaltsit.utils.errors import AudioError
 
 log = logging.getLogger(__name__)
 

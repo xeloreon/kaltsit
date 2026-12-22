@@ -7,8 +7,8 @@ from typing import Any
 
 from kaltsit.api.elevenlabs import ElevenLabsClient
 from kaltsit.config import TtsConfig
-from kaltsit.errors import ConfigError
 from kaltsit.tts.stream import split_sentences, stream_audio
+from kaltsit.utils.errors import ConfigError
 
 
 class ElevenLabsTTS:

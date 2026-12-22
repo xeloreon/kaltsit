@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from kaltsit.errors import ProviderError
+from kaltsit.utils.errors import ProviderError
 
 log = logging.getLogger(__name__)
 

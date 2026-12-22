@@ -9,11 +9,11 @@ from unittest import mock
 
 from kaltsit.brain.providers import ENGINES, build_agent, build_brain
 from kaltsit.config import BRAIN_ENGINES, STT_ENGINES, TTS_ENGINES, Config, SttConfig
-from kaltsit.errors import ConfigError
 from kaltsit.stt import ENGINES as STT_ENGINE_MAP
 from kaltsit.stt import build_stt, require_api_key
 from kaltsit.tts import ENGINES as TTS_ENGINE_MAP
 from kaltsit.tts import build_tts
+from kaltsit.utils.errors import ConfigError
 
 
 class TestProviders(unittest.TestCase):

@@ -14,7 +14,7 @@ from kaltsit.brain.knowledge import FactStore
 from kaltsit.brain.store import TurnStore
 from kaltsit.brain.toolbox import SCHEMAS, Toolbox
 from kaltsit.brain.topics import TopicStore
-from kaltsit.errors import ProviderError
+from kaltsit.utils.errors import ProviderError
 
 
 class ToolBrain:

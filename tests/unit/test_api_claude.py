@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 
 from kaltsit.api.claude import ClaudeClient
-from kaltsit.errors import ConfigError, ProviderError
+from kaltsit.utils.errors import ConfigError, ProviderError
 
 
 class FakeMessagesAPI:
