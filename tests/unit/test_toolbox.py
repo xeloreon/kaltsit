@@ -133,6 +133,40 @@ class TestToolSurface(Stores):
         self.assertIn("tool search_topics source=code", output)
 
 
+class FakeCall:
+    def __init__(self):
+        self.calls: list[str] = []
+
+    def join(self):
+        self.calls.append("join")
+        return "joined lounge"
+
+    def leave(self):
+        self.calls.append("leave")
+        return "left lounge"
+
+
+class TestCallTools(Stores):
+    @staticmethod
+    def names(schemas):
+        return {s["function"]["name"] for s in schemas}
+
+    def test_call_tools_only_when_a_call_is_attached(self):
+        self.assertNotIn("join_voice", self.names(self.box.schemas("auto")))
+        self.box.call_control = FakeCall()
+        self.assertLessEqual({"join_voice", "leave_voice"}, self.names(self.box.schemas("auto")))
+
+    def test_without_a_call_the_tools_are_unknown(self):
+        self.assertIn("unknown tool", self.box.call("join_voice", "{}"))
+
+    def test_tools_drive_the_controller(self):
+        fake = FakeCall()
+        self.box.call_control = fake
+        self.assertEqual(self.box.call("join_voice", "{}"), "joined lounge")
+        self.assertEqual(self.box.call("leave_voice", ""), "left lounge")
+        self.assertEqual(fake.calls, ["join", "leave"])
+
+
 class TestToolLoop(Stores):
     def agent(self, brain, mode="auto", max_calls=3):
         return KaltsitAgent(

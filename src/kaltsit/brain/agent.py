@@ -149,6 +149,8 @@ class KaltsitAgent:
             parts.append(self.prompts.get("tool_rules") + hint)
             if self.toolbox.web is not None:
                 parts.append(self.prompts.get("web_rules"))
+            if self.toolbox.call_control is not None:
+                parts.append(self.prompts.get("call_rules"))
 
         # The query is the raw user turn, so this line answers "why did it miss?".
         log.info(

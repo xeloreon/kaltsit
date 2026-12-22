@@ -1,12 +1,20 @@
-"""Discord voice output: PCM conversion and the join/no-join behaviour."""
+"""Discord voice output: PCM conversion and joining/leaving a call on request."""
 
 from __future__ import annotations
 
+import asyncio
 import unittest
 
 import numpy as np
 
-from kaltsit.discord_voice import DISCORD_CHANNELS, DISCORD_RATE, DiscordVoice, pcm_for_discord
+from kaltsit.discord_voice import (
+    DISCORD_CHANNELS,
+    DISCORD_RATE,
+    CallControl,
+    DiscordVoice,
+    pcm_for_discord,
+    pick_channel,
+)
 
 
 class FakeTTS:
@@ -39,25 +47,133 @@ class TestPcm(unittest.TestCase):
 
 
 class TestVoice(unittest.TestCase):
-    def test_disabled_without_a_channel(self):
-        self.assertFalse(DiscordVoice(FakeTTS(), 0).enabled)
-        self.assertTrue(DiscordVoice(FakeTTS(), 123).enabled)
-
     def test_speaking_before_joining_does_nothing(self):
         tts = FakeTTS()
-        voice = DiscordVoice(tts, 123)
-
-        import asyncio
-
-        asyncio.run(voice.speak("hello"))
+        asyncio.run(DiscordVoice(tts).speak("hello"))
         self.assertEqual(tts.calls, [])
 
     def test_render_uses_the_tts_stream(self):
         tts = FakeTTS()
-        voice = DiscordVoice(tts, 123)
+        voice = DiscordVoice(tts)
         pcm = voice._render("hi there")
         self.assertEqual(tts.calls, ["hi there"])
         self.assertEqual(len(pcm), 1)
+
+
+class FakeVoiceClient:
+    def __init__(self, channel):
+        self.channel = channel
+        self.recording = True
+        self.disconnected = False
+
+    def stop_recording(self):
+        self.recording = False
+
+    async def disconnect(self):
+        self.disconnected = True
+
+
+class FakeChannel:
+    def __init__(self, channel_id, name, members=()):
+        self.id = channel_id
+        self.name = name
+        self.voice_states = {member: object() for member in members}
+
+    async def connect(self):
+        return FakeVoiceClient(self)
+
+
+class FakeGuild:
+    def __init__(self, *channels):
+        self.voice_channels = list(channels)
+
+
+class FakeClient:
+    def __init__(self, guilds, extra=()):
+        self.guilds = guilds
+        self.by_id = {c.id: c for g in guilds for c in g.voice_channels}
+        self.by_id.update({c.id: c for c in extra})
+
+    def get_channel(self, channel_id):
+        return self.by_id.get(channel_id)
+
+    async def fetch_channel(self, channel_id):
+        return self.by_id.get(channel_id)
+
+
+class TestCallControl(unittest.TestCase):
+    def setUp(self):
+        self.lounge = FakeChannel(1, "lounge", members=[42])
+        self.general = FakeChannel(2, "general")
+        self.client = FakeClient([FakeGuild(self.lounge, self.general)])
+        self.voice = DiscordVoice(FakeTTS())
+        self.events: list[str] = []
+        self.control = CallControl(
+            self.client,
+            self.voice,
+            start_listening=lambda: self.events.append("listen"),
+            stop_listening=lambda: self.events.append("stop"),
+            fallback_channel_id=2,
+        )
+
+    def from_worker(self, method):
+        """Call a tool the way the agent does: from a thread, onto the running loop."""
+
+        async def main():
+            self.control.loop = asyncio.get_running_loop()
+            return await asyncio.to_thread(method)
+
+        return asyncio.run(main())
+
+    def test_pick_channel_finds_the_speaker(self):
+        self.assertIs(pick_channel([self.general, self.lounge], 42), self.lounge)
+        self.assertIsNone(pick_channel([self.general], 42))
+
+    def test_joins_the_channel_the_requester_is_in(self):
+        self.control.requester = 42
+        self.assertEqual(self.from_worker(self.control.join), "joined lounge")
+        self.assertIs(self.voice.channel, self.lounge)
+        self.assertEqual(self.events, ["listen"])
+
+    def test_falls_back_to_the_default_channel(self):
+        self.control.requester = 7  # not in any call
+        self.assertEqual(self.from_worker(self.control.join), "joined general")
+
+    def test_no_channel_and_no_default_is_an_error(self):
+        self.control.fallback_channel_id = 0
+        self.control.requester = 7
+        self.assertIn("error", self.from_worker(self.control.join))
+        self.assertIsNone(self.voice.channel)
+
+    def test_joining_twice_stays_put(self):
+        self.control.requester = 42
+        self.from_worker(self.control.join)
+        self.assertEqual(self.from_worker(self.control.join), "already in lounge")
+        self.assertEqual(self.events, ["listen"])
+
+    def test_moving_leaves_the_old_channel_first(self):
+        self.control.requester = 7
+        self.from_worker(self.control.join)
+        old = self.voice.voice_client
+        self.control.requester = 42
+        self.assertEqual(self.from_worker(self.control.join), "joined lounge")
+        self.assertTrue(old.disconnected)
+        self.assertEqual(self.events, ["listen", "stop", "listen"])
+
+    def test_leave_stops_recording_and_disconnects(self):
+        self.control.requester = 42
+        self.from_worker(self.control.join)
+        client = self.voice.voice_client
+        self.assertEqual(self.from_worker(self.control.leave), "left lounge")
+        self.assertFalse(client.recording)
+        self.assertTrue(client.disconnected)
+        self.assertIsNone(self.voice.channel)
+
+    def test_leave_when_not_in_a_call(self):
+        self.assertEqual(self.from_worker(self.control.leave), "not in a voice channel")
+
+    def test_before_the_bot_is_ready(self):
+        self.assertIn("not ready", self.control.join())
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
-"""Join one Discord voice channel, speak replies into it, and start the recorder.
+"""Join a Discord voice channel on request, speak replies into it, start the recorder.
 
-Hearing lives in :mod:`kaltsit.discord_listen`; this module only owns the
-connection and the outgoing audio.
+Hearing lives in :mod:`kaltsit.discord_listen`; this module owns the connection,
+the outgoing audio and :class:`CallControl`, which the model drives through the
+``join_voice`` / ``leave_voice`` tools.
 """
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+from collections.abc import Callable, Coroutine, Iterable
 from typing import Any
 
 import numpy as np
@@ -36,26 +38,31 @@ def pcm_for_discord(audio: Any, sample_rate: int, rate: int = DISCORD_RATE) -> b
     return (stereo * 32767).astype("<i2").tobytes()
 
 
-class DiscordVoice:
-    """Joins one channel and speaks reply text into it."""
+def pick_channel(channels: Iterable[Any], user_id: int) -> Any:
+    """The voice channel ``user_id`` is sitting in, or None.
 
-    def __init__(self, tts: Any, channel_id: int) -> None:
+    Reads ``voice_states`` because it is filled without the privileged members intent.
+    """
+    for channel in channels:
+        if user_id in getattr(channel, "voice_states", {}):
+            return channel
+    return None
+
+
+class DiscordVoice:
+    """One voice connection: joins a channel and speaks reply text into it."""
+
+    def __init__(self, tts: Any) -> None:
         self.tts = tts
-        self.channel_id = channel_id
         self.voice_client: Any = None
 
     @property
-    def enabled(self) -> bool:
-        return bool(self.channel_id)
+    def channel(self) -> Any:
+        return None if self.voice_client is None else self.voice_client.channel
 
-    async def join(self, client: Any) -> None:
-        if not self.enabled:
-            return
-        channel = client.get_channel(self.channel_id)
-        if channel is None:
-            channel = await client.fetch_channel(self.channel_id)
-        if channel is None or not hasattr(channel, "connect"):
-            raise ConfigError(f"DISCORD_VOICE_CHANNEL_ID {self.channel_id} is not a voice channel")
+    async def join(self, channel: Any) -> None:
+        if not hasattr(channel, "connect"):
+            raise ConfigError(f"{channel!r} is not a voice channel")
         self.voice_client = await channel.connect()
         log.info("Discord voice: joined %s", channel)
 
@@ -99,6 +106,73 @@ class DiscordVoice:
             await asyncio.sleep(0.1)
 
     async def leave(self) -> None:
-        if self.voice_client is not None:
-            await self.voice_client.disconnect()
-            self.voice_client = None
+        if self.voice_client is None:
+            return
+        if getattr(self.voice_client, "recording", False):
+            self.voice_client.stop_recording()
+        await self.voice_client.disconnect()
+        log.info("Discord voice: left %s", self.voice_client.channel)
+        self.voice_client = None
+
+
+class CallControl:
+    """What ``join_voice`` / ``leave_voice`` run.
+
+    Tool calls execute on a worker thread (the brain call is off the event loop), so
+    each method hands its coroutine to the bot's loop and waits for the answer.
+    ``requester`` is set by the bot before every turn: whoever is talking right now.
+    """
+
+    def __init__(
+        self,
+        client: Any,
+        voice: DiscordVoice,
+        start_listening: Callable[[], None],
+        stop_listening: Callable[[], None],
+        fallback_channel_id: int = 0,
+    ) -> None:
+        self.client = client
+        self.voice = voice
+        self.start_listening = start_listening
+        self.stop_listening = stop_listening
+        self.fallback_channel_id = fallback_channel_id
+        self.requester = 0
+        self.loop: asyncio.AbstractEventLoop | None = None
+
+    def join(self) -> str:
+        return self._on_loop(self._join(self.requester))
+
+    def leave(self) -> str:
+        return self._on_loop(self._leave())
+
+    def _on_loop(self, coro: Coroutine[Any, Any, str]) -> str:
+        if self.loop is None:
+            coro.close()
+            return "error: the Discord connection is not ready yet"
+        return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout=60)
+
+    async def _join(self, user_id: int) -> str:
+        channels = [c for guild in self.client.guilds for c in guild.voice_channels]
+        channel = pick_channel(channels, user_id)
+        if channel is None and self.fallback_channel_id:
+            channel = self.client.get_channel(self.fallback_channel_id)
+            if channel is None:
+                channel = await self.client.fetch_channel(self.fallback_channel_id)
+        if channel is None:
+            return "error: the user is not in a voice channel and no default channel is set"
+        current = self.voice.channel
+        if current is not None and current.id == channel.id:
+            return f"already in {channel.name}"
+        if current is not None:
+            await self._leave()
+        await self.voice.join(channel)
+        self.start_listening()
+        return f"joined {channel.name}"
+
+    async def _leave(self) -> str:
+        current = self.voice.channel
+        if current is None:
+            return "not in a voice channel"
+        self.stop_listening()
+        await self.voice.leave()
+        return f"left {current.name}"

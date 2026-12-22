@@ -98,22 +98,40 @@ WEB_SCHEMAS: list[dict[str, Any]] = [
     ),
 ]
 
+CALL_SCHEMAS: list[dict[str, Any]] = [
+    _function("join_voice", "Join the Discord voice channel the user is in.", {}),
+    _function("leave_voice", "Leave the Discord voice channel.", {}),
+]
+
 #: A fetched page is simple to ask for twice; the cap keeps the context sane.
 FETCH_CHARS = 6000
 
 
 class Toolbox:
-    """Executes tool calls against the two stores (and the web when enabled)."""
+    """Executes tool calls against the two stores, plus the web and the voice call
+    when those are attached.
 
-    def __init__(self, topics: TopicStore, facts: FactStore, web: Any = None) -> None:
+    ``call`` is the voice-call controller (``join() -> str``, ``leave() -> str``); only
+    the Discord bot attaches one, so other front ends never see the tools.
+    """
+
+    def __init__(
+        self, topics: TopicStore, facts: FactStore, web: Any = None, call: Any = None
+    ) -> None:
         self.topics = topics
         self.facts = facts
         self.web = web
+        self.call_control = call
 
     def schemas(self, mode: str) -> list[dict[str, Any]] | None:
         if mode == "off":
             return None
-        return SCHEMAS + WEB_SCHEMAS if self.web is not None else SCHEMAS
+        schemas = list(SCHEMAS)
+        if self.web is not None:
+            schemas += WEB_SCHEMAS
+        if self.call_control is not None:
+            schemas += CALL_SCHEMAS
+        return schemas
 
     def call(self, name: str, arguments: str, *, source: str = "model") -> str:
         """Run one tool; always returns text, never raises at the model.
@@ -150,6 +168,9 @@ class Toolbox:
         if self.web is not None:
             handlers["web_search"] = self._web_search
             handlers["web_fetch"] = self._web_fetch
+        if self.call_control is not None:
+            handlers["join_voice"] = lambda _args: self.call_control.join()
+            handlers["leave_voice"] = lambda _args: self.call_control.leave()
         return handlers
 
     def _memory_handlers(self) -> dict[str, Any]:

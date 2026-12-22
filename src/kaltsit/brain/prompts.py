@@ -43,6 +43,13 @@ WEB_RULES = """Web tools are available. Use them like this:
 Say where an answer came from (the page or domain). If the search finds nothing
 useful, say so instead of guessing."""
 
+CALL_RULES = """Voice call tools are available on Discord:
+- join_voice when the user asks you to join, hop into or come to the call. It joins
+  the voice channel they are in.
+- leave_voice when they ask you to leave, hang up or get out of the call.
+Only call them when asked. Confirm in a few words; if the tool reports an error,
+tell the user what it said."""
+
 SUMMARY = """Fold this stretch of conversation into one paragraph of running context.
 
 Reply with the paragraph only: plain prose, 80-150 words, no headings, no lists,
@@ -72,6 +79,7 @@ PROMPTS: dict[str, str] = {
     "tool_rules": TOOL_RULES,
     "tool_force": TOOL_FORCE,
     "web_rules": WEB_RULES,
+    "call_rules": CALL_RULES,
     "summary": SUMMARY,
     "fallback_system": FALLBACK_SYSTEM,
     "voice_style": VOICE_STYLE,
@@ -89,6 +97,7 @@ FILE_NAMES: dict[str, str] = {
     "tool_rules": "TOOL_RULES.md",
     "tool_force": "TOOL_FORCE.md",
     "web_rules": "WEB.md",
+    "call_rules": "CALL.md",
     "summary": "SUMMARY.md",
     "fallback_system": "FALLBACK_SYSTEM.md",
     "voice_style": "VOICE.md",
