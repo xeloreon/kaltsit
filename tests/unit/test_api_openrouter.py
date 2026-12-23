@@ -37,6 +37,14 @@ class TestOpenRouterClient(unittest.TestCase):
         self.assertEqual(chat.kwargs["model"], "x/y")
         self.assertEqual(chat.kwargs["messages"], messages)
 
+    def test_reasoning_is_sent_only_when_set(self):
+        chat = FakeChat(response=SimpleNamespace(choices=[choice("hi")]))
+        client = OpenRouterClient("key", client=SimpleNamespace(chat=chat))
+        client.complete([], model="m")
+        self.assertNotIn("reasoning", chat.kwargs)
+        client.complete([], model="m", reasoning="low")
+        self.assertEqual(chat.kwargs["reasoning"], {"effort": "low"})
+
     def test_normalizes_response(self):
         chat = FakeChat(response=SimpleNamespace(choices=[choice("  hi  ")], model="x/y"))
         client = OpenRouterClient("key", client=SimpleNamespace(chat=chat))

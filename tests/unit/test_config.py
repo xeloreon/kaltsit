@@ -100,6 +100,13 @@ class TestValidation(unittest.TestCase):
             make({"BRAIN_CLIENT": "gpt5"})
         self.assertIn("gpt5", str(ctx.exception))
 
+    def test_reasoning_level_is_checked(self):
+        self.assertEqual(make({}).brain.reasoning, "default")
+        self.assertEqual(make({"BRAIN_REASONING": "None"}).brain.reasoning, "none")
+        with self.assertRaises(ConfigError) as ctx:
+            make({"BRAIN_REASONING": "extreme"})
+        self.assertIn("BRAIN_REASONING", str(ctx.exception))
+
     def test_bad_int_rejected(self):
         with self.assertRaises(ConfigError) as ctx:
             make({"SAMPLE_RATE": "fast"})

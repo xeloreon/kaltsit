@@ -24,9 +24,13 @@ class OpenRouterClient:
         messages: Sequence[Message],
         *,
         model: str,
+        reasoning: str = "default",
     ) -> Completion:
+        extra: dict[str, Any] = {}
+        if reasoning and reasoning != "default":
+            extra["reasoning"] = {"effort": reasoning}
         try:
-            response = self._client.chat.send(model=model, messages=list(messages))
+            response = self._client.chat.send(model=model, messages=list(messages), **extra)
         except Exception as exc:
             raise ProviderError(f"openrouter request failed: {exc}") from exc
 

@@ -35,6 +35,7 @@ class ChatCompletionsClient:
         api_key: str = "",
         model: str = "",
         timeout: float = 60.0,
+        reasoning: str = "default",
     ) -> None:
         if not base_url:
             raise ConfigError(f"{self.label} requires a base_url (BRAIN_BASE_URL)")
@@ -45,6 +46,7 @@ class ChatCompletionsClient:
         self.api_key = api_key
         self.model = model
         self.timeout = timeout
+        self.reasoning = reasoning
 
     def build_headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT}
@@ -60,6 +62,8 @@ class ChatCompletionsClient:
             payload["model"] = self.model
         if tools:
             payload["tools"] = list(tools)
+        if self.reasoning and self.reasoning != "default":
+            payload["reasoning_effort"] = self.reasoning
         return payload
 
     def parse_response(self, data: dict[str, Any]) -> Completion:

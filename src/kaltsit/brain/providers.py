@@ -60,6 +60,7 @@ class GemmaBrain:
             api_key=config.api_key,
             model=config.model or DEFAULT_MODELS["gemma"],
             timeout=config.timeout,
+            reasoning=config.reasoning,
         )
 
     def generate(self, messages: Sequence[Message]) -> str:
@@ -82,6 +83,8 @@ class ClaudeBrain:
         )
         self._model = config.model or DEFAULT_MODELS["claude"]
         self._max_tokens = config.max_tokens
+        if config.reasoning != "default":
+            log.warning("BRAIN_REASONING=%s is not wired for claude yet; ignored", config.reasoning)
 
     def generate(self, messages: Sequence[Message]) -> str:
         system, conversation = split_system(messages)
@@ -110,6 +113,7 @@ class OpenCodeBrain:
             api_key=config.require_api_key("opencode"),
             model=config.model or DEFAULT_MODELS["opencode"],
             timeout=config.timeout,
+            reasoning=config.reasoning,
         )
 
     def generate(self, messages: Sequence[Message]) -> str:
@@ -127,9 +131,10 @@ class OpenRouterBrain:
     def __init__(self, config: BrainConfig) -> None:
         self._client = OpenRouterClient(config.require_api_key("openrouter"))
         self._model = config.model or DEFAULT_MODELS["openrouter"]
+        self._reasoning = config.reasoning
 
     def generate(self, messages: Sequence[Message]) -> str:
-        return self._client.complete(messages, model=self._model).text
+        return self._client.complete(messages, model=self._model, reasoning=self._reasoning).text
 
     def complete(
         self, messages: Sequence[Message], *, tools: Sequence[dict[str, Any]] | None = None

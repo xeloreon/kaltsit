@@ -42,6 +42,12 @@ class TestUrl(unittest.TestCase):
             {"messages": [{"role": "user", "content": "hi"}], "model": "deepseek-v4-flash"},
         )
 
+    def test_reasoning_effort_is_sent_only_when_set(self):
+        messages = [{"role": "user", "content": "hi"}]
+        self.assertNotIn("reasoning_effort", OpenCodeClient("https://x").build_payload(messages))
+        payload = OpenCodeClient("https://x", reasoning="none").build_payload(messages)
+        self.assertEqual(payload["reasoning_effort"], "none")
+
     def test_parse_errors_name_opencode(self):
         client = OpenCodeClient("https://x")
         with self.assertRaises(ProviderError) as ctx:
