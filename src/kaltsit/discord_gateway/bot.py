@@ -49,7 +49,7 @@ def build_client(config: Config, agent: Any = None):
         if call is not None and call.control.loop is None:
             # on_ready also fires on gateway reconnects: start the poller once.
             call.control.loop = asyncio.get_running_loop()
-            client.loop.create_task(call.listen_loop())
+            client.loop.create_task(call.listen_loop()).add_done_callback(log_loop_end)
 
     @client.event
     async def on_message(message) -> None:
@@ -150,6 +150,9 @@ class VoiceCall:
             self.listener.paused = False
 
     async def answer(self, user_id: int, audio: Any) -> None:
+        """One spoken turn. A failure costs this reply only, never the call."""
+        stage, heard = "transcribe", ""
+        context = f"user={user_id} audio={len(audio) / DISCORD_RATE:.1f}s"
         async with self._turn:
             try:
                 heard = await asyncio.to_thread(self.stt.transcribe, audio, DISCORD_RATE)
@@ -158,17 +161,42 @@ class VoiceCall:
                     return
                 log.info("Discord voice: heard %s: %r", user_id, heard[:120])
                 self.control.requester = user_id
+                stage = "respond"
                 reply = await asyncio.to_thread(self.agent.respond, heard, source="voice")
+                stage = "speak"
+                await self._say(reply)
             except KaltsitError as exc:
-                log.warning("Discord voice: turn failed: %s", exc)
-                return
-            await self._say(reply)
+                log.warning(
+                    "Discord voice: turn failed at %s (%s heard=%r): %s",
+                    stage,
+                    context,
+                    heard[:80],
+                    exc,
+                )
+            except Exception:
+                log.exception(
+                    "Discord voice: unexpected error at %s (%s heard=%r); still listening",
+                    stage,
+                    context,
+                    heard[:80],
+                )
 
     async def listen_loop(self) -> None:
         while True:
             await asyncio.sleep(0.2)
             for user_id, audio in self.listener.ready(time.monotonic()):
                 await self.answer(user_id, audio)
+
+
+def log_loop_end(task: asyncio.Task[Any]) -> None:
+    """Safety net: the listen loop never returns, so any end is worth an error."""
+    if task.cancelled():
+        return  # shutdown
+    exc = task.exception()
+    log.error(
+        "Discord voice: listen loop stopped; she will not hear anyone until restart",
+        exc_info=exc,
+    )
 
 
 def run(config: Config) -> None:
