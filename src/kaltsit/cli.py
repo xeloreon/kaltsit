@@ -13,8 +13,6 @@ from kaltsit.brain.providers import build_agent
 from kaltsit.config import BRAIN_ENGINES, Config, describe
 from kaltsit.utils.errors import KaltsitError
 
-log = logging.getLogger("kaltsit")
-
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -35,9 +33,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--discord",
         action="store_true",
         help="run only the Discord bot (DMs, or DISCORD_CHANNEL_ID)",
-    )
-    parser.add_argument(
-        "--strict", action="store_true", help="re-raise turn errors instead of continuing"
     )
     parser.add_argument(
         "--memory-stats",
@@ -134,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.once:
         try:
-            pipeline = build_pipeline(config, build_agent(config), strict=args.strict)
+            pipeline = build_pipeline(config, build_agent(config))
         except KaltsitError as exc:
             print(f"startup failed: {exc}", file=sys.stderr)
             return 1
@@ -145,10 +140,10 @@ def main(argv: list[str] | None = None) -> int:
             pass
         return 0
 
-    return run_console(config, strict=args.strict)
+    return run_console(config)
 
 
-def build_pipeline(config: Config, agent, *, strict: bool = False):
+def build_pipeline(config: Config, agent):
     """The local voice call: mic -> STT -> agent -> TTS -> speakers."""
     # Heavy imports happen only on the voice path, so text and the console stay fast.
     from kaltsit.audio.capture import Microphone
@@ -164,11 +159,10 @@ def build_pipeline(config: Config, agent, *, strict: bool = False):
         tts=build_tts(config),
         speaker=Speaker(config.audio.output_device),
         config=config,
-        strict=strict,
     )
 
 
-def run_console(config: Config, *, strict: bool = False) -> int:
+def run_console(config: Config) -> int:
     """``make run``: the Discord bot in the background and the terminal console."""
     from kaltsit.console import Console
 
@@ -196,7 +190,7 @@ def run_console(config: Config, *, strict: bool = False) -> int:
         agent,
         memory_report=lambda: memory_report(config.data_dir / "memory.jsonl"),
         config_report=lambda: describe(config),
-        build_call=lambda: build_pipeline(config, agent, strict=strict),
+        build_call=lambda: build_pipeline(config, agent),
     )
     try:
         console.run()

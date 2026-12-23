@@ -25,11 +25,6 @@ ENGINES: dict[str, Callable[[SttConfig], Any]] = {
 assert tuple(ENGINES) == STT_ENGINES, "engine registry and config disagree"
 
 
-def require_api_key(config: SttConfig) -> str:
-    """Return ``STT_API_KEY``, or fail naming it. For API-backed engines only."""
-    return config.require_api_key()
-
-
 def build_stt(config: Config, engine: str | None = None) -> Any:
     """Instantiate the configured STT engine, failing loudly on unknown names."""
     name = (engine or config.stt.engine).strip().lower()

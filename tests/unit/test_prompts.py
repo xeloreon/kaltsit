@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import unittest
 
-from kaltsit.brain import compact, persona, prompts, providers, toolbox
+from kaltsit.brain import prompts
+from kaltsit.brain.agent import KaltsitAgent
 
 
 class TestPromptRegistry(unittest.TestCase):
@@ -25,20 +26,11 @@ class TestPromptRegistry(unittest.TestCase):
         for name, text in prompts.PROMPTS.items():
             self.assertTrue(text.strip(), name)
 
-    def test_get_returns_and_rejects(self):
-        self.assertEqual(prompts.get("persona"), prompts.PERSONA)
-        with self.assertRaises(KeyError):
-            prompts.get("nope")
-
-    def test_modules_share_the_same_strings(self):
-        self.assertEqual(toolbox.INSTRUCTIONS, prompts.TOOL_RULES)
-        self.assertEqual(toolbox.ALWAYS_HINT, prompts.TOOL_FORCE)
-        self.assertEqual(compact.PROMPT, prompts.SUMMARY)
-        self.assertEqual(providers._FALLBACK_SYSTEM, prompts.FALLBACK_SYSTEM)
-
     def test_prompt_set_falls_back_to_builtins_without_a_directory(self):
         loaded = prompts.PromptSet(None)
         self.assertEqual(loaded.get("persona"), prompts.PERSONA)
+        with self.assertRaises(KeyError):
+            loaded.get("nope")
         self.assertEqual(set(loaded.sources.values()), {"built-in"})
 
     def test_prompt_set_prefers_files_over_builtins(self):
@@ -78,7 +70,7 @@ class TestPromptRegistry(unittest.TestCase):
             self.assertIn(name, prompts.FILE_NAMES)
 
     def test_system_prompt_is_built_from_the_persona_prompt(self):
-        built = persona.build_system_prompt()
+        built = KaltsitAgent(object()).system_prompt  # type: ignore[arg-type]
         self.assertTrue(built.startswith(prompts.PERSONA))
         self.assertIn(prompts.MEMORY_NOTE, built)
 

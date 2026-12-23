@@ -165,15 +165,6 @@ class TestAgent(unittest.TestCase):
         with self.assertRaises(ProviderError):
             agent.respond("hello")
 
-    def test_reset_clears_history(self):
-        brain = FakeBrain(["a", "b"])
-        agent = KaltsitAgent(brain)
-        agent.respond("one")
-        agent.reset()
-        self.assertFalse(agent.use_memory)
-        agent.respond("two")
-        self.assertEqual([m["role"] for m in brain.calls[1]], ["system", "user"])
-
 
 if __name__ == "__main__":
     unittest.main()

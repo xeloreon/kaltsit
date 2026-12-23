@@ -64,7 +64,6 @@ class TestDefaults(unittest.TestCase):
 class TestOverrides(unittest.TestCase):
     def test_engine_is_normalized(self):
         self.assertEqual(make({"BRAIN_ENGINE": " CLAUDE "}).brain.engine, "claude")
-        self.assertEqual(make({"BRAIN_CLIENT": "claude"}).brain.engine, "claude")  # legacy alias
 
     def test_audio_tunables(self):
         config = make(
@@ -86,18 +85,14 @@ class TestOverrides(unittest.TestCase):
     def test_absolute_path_is_kept(self):
         self.assertEqual(make({"DATA_DIR": "/tmp/x"}).data_dir, Path("/tmp/x"))
 
-    def test_openrouter_key_aliases(self):
+    def test_brain_api_key_is_read(self):
         self.assertEqual(make({"BRAIN_API_KEY": "k1"}).brain.api_key, "k1")
-
-    def test_primary_env_wins_over_alias(self):
-        config = make({"BRAIN_ENGINE": "gemma", "BRAIN_CLIENT": "claude"})
-        self.assertEqual(config.brain.engine, "gemma")
 
 
 class TestValidation(unittest.TestCase):
     def test_unknown_engine_rejected(self):
         with self.assertRaises(ConfigError) as ctx:
-            make({"BRAIN_CLIENT": "gpt5"})
+            make({"BRAIN_ENGINE": "gpt5"})
         self.assertIn("gpt5", str(ctx.exception))
 
     def test_reasoning_level_is_checked(self):

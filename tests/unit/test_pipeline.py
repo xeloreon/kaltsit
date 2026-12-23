@@ -116,11 +116,6 @@ class TestPipeline(unittest.TestCase):
         pipeline.run_once()
         self.assertEqual(len(pipeline.agent.memory), 2)
 
-    def test_respond_text_bypasses_audio(self):
-        pipeline = build_pipeline()
-        self.assertEqual(pipeline.respond_text("hi"), "as you wish.")
-        self.assertEqual(pipeline.mic.calls, 0)
-
 
 if __name__ == "__main__":
     unittest.main()

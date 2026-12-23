@@ -154,7 +154,7 @@ The most-touched keys:
 
 | Key | Default | Notes |
 |---|---|---|
-| `brain.engine` | `gemma` | env `BRAIN_ENGINE` (alias `BRAIN_CLIENT`); `gemma` \| `claude` \| `openrouter` \| `opencode` |
+| `brain.engine` | `gemma` | env `BRAIN_ENGINE`; `gemma` \| `claude` \| `openrouter` \| `opencode` |
 | `brain.model` | empty | env `BRAIN_MODEL`; blank means the engine's own default |
 | `brain.base_url` | empty | env `BRAIN_BASE_URL`; blank uses the engine's default (gemma ngrok tunnel, OpenCode Zen) |
 | `brain.max_tokens` / `brain.timeout` | `1024` / `60.0` | env `BRAIN_MAX_TOKENS`, `BRAIN_TIMEOUT` |

@@ -12,14 +12,9 @@ import logging
 from typing import Any
 
 from kaltsit.brain.knowledge import FactStore
-from kaltsit.brain.prompts import TOOL_FORCE, TOOL_RULES
 from kaltsit.brain.topics import TopicStore
 
 log = logging.getLogger(__name__)
-
-#: Prompt text lives in ``prompts.py``; these aliases keep the imports stable.
-INSTRUCTIONS = TOOL_RULES
-ALWAYS_HINT = TOOL_FORCE
 
 
 def _function(name: str, description: str, properties: dict[str, Any]) -> dict[str, Any]:

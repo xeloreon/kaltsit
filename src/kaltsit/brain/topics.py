@@ -28,11 +28,10 @@ class TopicStore:
                 "title, summary, t0 UNINDEXED, t1 UNINDEXED)"
             )
 
-    def add(self, title: str, summary: str, t0: str | None = None, t1: str | None = None) -> int:
+    def add(self, title: str, summary: str) -> int:
         with sqlite3.connect(self.path) as db:
             cursor = db.execute(
-                "INSERT INTO topics(title, summary, t0, t1) VALUES (?, ?, ?, ?)",
-                (title, summary, t0, t1),
+                "INSERT INTO topics(title, summary) VALUES (?, ?)", (title, summary)
             )
             return int(cursor.lastrowid or 0)
 

@@ -14,7 +14,6 @@ from kaltsit.utils.errors import ConfigError
 def config(**overrides) -> TtsConfig:
     values = {
         "engine": "elevenlabs",
-        "language": "Auto",
         "pipelined": False,
         "voice_id": "v1",
         "model": "eleven_multilingual_v2",

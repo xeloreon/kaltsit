@@ -18,15 +18,13 @@ from kaltsit.utils.errors import ProviderError
 
 log = logging.getLogger(__name__)
 
-PROMPT = SUMMARY
-
 
 def summarize(
     brain: Brain,
     turns: Sequence[tuple[str, str]],
     *,
     previous: str | None = None,
-    prompt: str = PROMPT,
+    prompt: str = SUMMARY,
 ) -> str | None:
     """One call: merge ``previous`` and ``turns`` into a paragraph.
 
@@ -56,7 +54,7 @@ def compact(
     store: TurnStore,
     *,
     keep_turns: int = 8,
-    prompt: str = PROMPT,
+    prompt: str = SUMMARY,
 ) -> dict[str, object]:
     """Summarize all but the last ``keep_turns`` pairs, archive them, trim the file."""
     turns = store.load()

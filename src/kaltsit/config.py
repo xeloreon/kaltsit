@@ -1,7 +1,7 @@
 """The single source of truth for every setting.
 
 One declarative table (`SETTINGS`) holds, for each setting:
-    section, key, environment variable, default, type, optional aliases
+    section, key, environment variable, default, type
 
 Everything else is derived from it:
 
@@ -48,7 +48,6 @@ BRAIN_REASONING_LEVELS = ("default", "none", "minimal", "low", "medium", "high",
 STT_ENGINES = ("elevenlabs",)
 TTS_ENGINES = ("elevenlabs",)
 
-KINDS = ("str", "int", "float", "bool", "path")
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
 
@@ -62,7 +61,6 @@ class Setting:
     env: str
     default: Any
     kind: str
-    aliases: tuple[str, ...] = ()
     secret: bool = False
 
 
@@ -86,7 +84,6 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("stt", "api_key", "STT_API_KEY", "", "str", secret=True),
     # -- tts ---------------------------------------------------------------
     Setting("tts", "engine", "TTS_ENGINE", "elevenlabs", "str"),
-    Setting("tts", "language", "TTS_LANGUAGE", "Auto", "str"),
     Setting("tts", "pipelined", "TTS_PIPELINED", True, "bool"),
     Setting("tts", "voice_id", "TTS_VOICE_ID", "", "str"),
     Setting("tts", "model", "TTS_MODEL", "eleven_multilingual_v2", "str"),
@@ -95,7 +92,13 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("memory", "keep_turns", "MEMORY_KEEP_TURNS", 8, "int"),
     Setting("memory", "summary_at_chars", "MEMORY_SUMMARY_AT_CHARS", 24000, "int"),
     # -- brain -------------------------------------------------------------
-    Setting("brain", "engine", "BRAIN_ENGINE", "gemma", "str", aliases=("BRAIN_CLIENT",)),
+    Setting(
+        "brain",
+        "engine",
+        "BRAIN_ENGINE",
+        "gemma",
+        "str",
+    ),
     Setting("brain", "model", "BRAIN_MODEL", "", "str"),
     Setting("brain", "base_url", "BRAIN_BASE_URL", "", "str"),
     Setting("brain", "max_tokens", "BRAIN_MAX_TOKENS", 1024, "int"),
@@ -158,7 +161,6 @@ class SttConfig:
 @dataclass(frozen=True)
 class TtsConfig:
     engine: str
-    language: str
     pipelined: bool
     api_key: str = ""
     model: str = "eleven_multilingual_v2"
@@ -263,11 +265,8 @@ class Config:
         _choice(resolved, "brain", "engine", BRAIN_ENGINES, "BRAIN_ENGINE")
         _choice(resolved, "brain", "tools", BRAIN_TOOL_MODES, "BRAIN_TOOLS")
         _choice(resolved, "brain", "reasoning", BRAIN_REASONING_LEVELS, "BRAIN_REASONING")
-        # No bundled engines means nothing to validate until one is registered.
-        if STT_ENGINES:
-            _choice(resolved, "stt", "engine", STT_ENGINES, "STT_ENGINE")
-        if TTS_ENGINES:
-            _choice(resolved, "tts", "engine", TTS_ENGINES, "TTS_ENGINE")
+        _choice(resolved, "stt", "engine", STT_ENGINES, "STT_ENGINE")
+        _choice(resolved, "tts", "engine", TTS_ENGINES, "TTS_ENGINE")
 
         return cls(
             audio=AudioConfig(**_section(resolved, "audio")),
@@ -352,10 +351,9 @@ def _coerce(setting: Setting, raw: Any, origin: str) -> Any:
 
 
 def _resolve(setting: Setting, env: Mapping[str, str], toml_data: Mapping[str, Any]) -> Any:
-    for name in (setting.env, *setting.aliases):
-        raw = env.get(name)
-        if raw is not None and str(raw).strip() != "":
-            return _coerce(setting, raw, f"environment variable {name}")
+    raw = env.get(setting.env)
+    if raw is not None and str(raw).strip() != "":
+        return _coerce(setting, raw, f"environment variable {setting.env}")
 
     if setting.secret:
         return setting.default

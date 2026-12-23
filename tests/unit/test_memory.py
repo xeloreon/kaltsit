@@ -37,12 +37,6 @@ class TestMemory(unittest.TestCase):
         memory.add("x" * 50_000, "y" * 50_000)
         self.assertEqual(len(memory), 1)
 
-    def test_reset(self):
-        memory = ConversationMemory()
-        memory.add("hi", "hello")
-        memory.reset()
-        self.assertEqual(memory.messages(), [])
-
     def test_ordering_preserved(self):
         memory = ConversationMemory()
         memory.add("first", "1")

@@ -7,13 +7,10 @@ injected so the command handling tests without a terminal.
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Callable
 from typing import Any
 
 from kaltsit.utils.errors import KaltsitError
-
-log = logging.getLogger(__name__)
 
 HELP = """commands:
   /chat     typed chat with Kal'tsit (Ctrl+C to come back)

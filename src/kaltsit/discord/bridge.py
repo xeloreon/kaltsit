@@ -6,12 +6,9 @@ be tested without a token, a connection or an event loop.
 
 from __future__ import annotations
 
-import logging
 from typing import Protocol
 
 from kaltsit.config import DiscordConfig
-
-log = logging.getLogger(__name__)
 
 #: Discord rejects anything longer; splitting is the transport's limit, not ours.
 MAX_MESSAGE = 2000

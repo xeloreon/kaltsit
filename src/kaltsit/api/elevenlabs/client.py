@@ -45,7 +45,6 @@ class ElevenLabsClient:
     ) -> None:
         if not api_key:
             raise ConfigError("ElevenLabsClient requires an api_key (TTS_API_KEY)")
-        self.api_key = api_key
         self.output_format = output_format
         self.sample_rate = sample_rate(output_format)
         if client is None:

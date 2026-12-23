@@ -99,7 +99,6 @@ FILE_NAMES: dict[str, str] = {
     "web_rules": "WEB.md",
     "call_rules": "CALL.md",
     "summary": "SUMMARY.md",
-    "fallback_system": "FALLBACK_SYSTEM.md",
     "voice_style": "VOICE.md",
     "chat_style": "CHAT.md",
 }
@@ -140,11 +139,3 @@ class PromptSet:
             return self.texts[name]
         except KeyError as exc:
             raise KeyError(f"unknown prompt {name!r}; known: {sorted(self.texts)}") from exc
-
-
-def get(name: str) -> str:
-    """Look a prompt up by name; unknown names raise instead of returning ''."""
-    try:
-        return PROMPTS[name]
-    except KeyError as exc:
-        raise KeyError(f"unknown prompt {name!r}; known: {sorted(PROMPTS)}") from exc

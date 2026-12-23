@@ -10,7 +10,7 @@ from unittest import mock
 from kaltsit.brain.providers import ENGINES, build_agent, build_brain
 from kaltsit.config import BRAIN_ENGINES, STT_ENGINES, TTS_ENGINES, Config, SttConfig
 from kaltsit.stt import ENGINES as STT_ENGINE_MAP
-from kaltsit.stt import build_stt, require_api_key
+from kaltsit.stt import build_stt
 from kaltsit.tts import ENGINES as TTS_ENGINE_MAP
 from kaltsit.tts import build_tts
 from kaltsit.utils.errors import ConfigError
@@ -69,7 +69,7 @@ class TestProviders(unittest.TestCase):
 
     def test_missing_credentials_raise_config_error(self):
         config = Config.from_env(
-            {"BRAIN_CLIENT": "claude"}, load_env_file=False, load_config_file=False
+            {"BRAIN_ENGINE": "claude"}, load_env_file=False, load_config_file=False
         )
         with self.assertRaises(ConfigError) as ctx:
             build_brain(config)
@@ -105,7 +105,7 @@ class TestEngines(unittest.TestCase):
     def test_registered_stt_engine_gets_the_generic_api_key(self):
         class ApiStt:
             def __init__(self, cfg):
-                self.key = require_api_key(cfg)
+                self.key = cfg.require_api_key()
 
         config = Config.from_env(
             {"STT_API_KEY": "secret"}, load_env_file=False, load_config_file=False
@@ -116,7 +116,7 @@ class TestEngines(unittest.TestCase):
 
     def test_require_api_key_names_the_env_var(self):
         with self.assertRaises(ConfigError) as ctx:
-            require_api_key(SttConfig(engine="x", api_key=""))
+            SttConfig(engine="x", api_key="").require_api_key()
         self.assertIn("STT_API_KEY", str(ctx.exception))
 
     def test_dispatch_uses_the_registry_not_a_branch(self):

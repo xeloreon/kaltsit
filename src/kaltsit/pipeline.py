@@ -42,8 +42,6 @@ class Pipeline:
         tts: Tts,
         speaker: Speaker,
         config: Config,
-        *,
-        strict: bool = False,
     ) -> None:
         self.mic = mic
         self.stt = stt
@@ -51,15 +49,6 @@ class Pipeline:
         self.tts = tts
         self.speaker = speaker
         self.config = config
-        self.strict = strict
-
-    # -- text in, text out -------------------------------------------------
-
-    def respond_text(self, text: str) -> str:
-        """One brain turn without audio. Used by ``--text`` and scripts."""
-        reply = self.agent.respond(text, source="chat")
-        log.info("Kaltsit: %s", reply)
-        return reply
 
     # -- one voice turn ----------------------------------------------------
 
@@ -98,13 +87,9 @@ class Pipeline:
                 try:
                     self.run_once()
                 except KaltsitError as exc:
-                    if self.strict:
-                        raise
                     log.warning("turn failed: %s", exc)
                     log.debug("details", exc_info=True)
                 except Exception:
-                    if self.strict:
-                        raise
                     # Never silently swallow programming errors: full traceback.
                     log.exception("unexpected error during turn")
         except KeyboardInterrupt:

@@ -34,8 +34,6 @@ from kaltsit.utils.errors import ConfigError
 
 log = logging.getLogger(__name__)
 
-_FALLBACK_SYSTEM = FALLBACK_SYSTEM
-
 #: Used when ``BRAIN_MODEL`` is empty, so one install can switch engines freely.
 DEFAULT_MODELS = {
     "gemma": "",
@@ -90,7 +88,7 @@ class ClaudeBrain:
         system, conversation = split_system(messages)
         return self._client.complete(
             conversation,
-            system=system or _FALLBACK_SYSTEM,
+            system=system or FALLBACK_SYSTEM,
             model=self._model,
             max_tokens=self._max_tokens,
         ).text

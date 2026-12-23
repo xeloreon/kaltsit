@@ -23,12 +23,7 @@ assert tuple(ENGINES) == TTS_ENGINES, "engine registry and config disagree"
 
 
 def build_tts(config: Config, engine: str | None = None) -> Any:
-    """Instantiate the configured TTS engine, failing loudly when none exists."""
-    if not ENGINES:
-        raise ConfigError(
-            "no tts engine registered: add an adapter to kaltsit.tts.ENGINES "
-            "and its name to TTS_ENGINES in config.py"
-        )
+    """Instantiate the configured TTS engine, failing loudly on unknown names."""
     name = (engine or config.tts.engine).strip().lower()
     if name not in ENGINES:
         raise ConfigError(f"unknown tts engine {name!r}; choose from {sorted(ENGINES)}")

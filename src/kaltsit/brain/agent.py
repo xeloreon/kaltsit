@@ -12,7 +12,6 @@ from kaltsit.brain.base import Brain, Message
 from kaltsit.brain.compact import compact
 from kaltsit.brain.knowledge import FactStore
 from kaltsit.brain.memory import ConversationMemory
-from kaltsit.brain.persona import build_system_prompt
 from kaltsit.brain.prompts import SOURCE_PROMPTS, PromptSet
 from kaltsit.brain.store import TurnSink
 from kaltsit.brain.toolbox import Toolbox
@@ -27,7 +26,6 @@ class KaltsitAgent:
         self,
         brain: Brain,
         memory: ConversationMemory | None = None,
-        system_prompt: str | None = None,
         store: TurnSink | None = None,
         topics: TopicStore | None = None,
         facts: FactStore | None = None,
@@ -42,10 +40,7 @@ class KaltsitAgent:
         # empty (but configured) memory is falsy.
         self.memory = memory if memory is not None else ConversationMemory()
         self.prompts = prompts if prompts is not None else PromptSet()
-        self.system_prompt = system_prompt or build_system_prompt(
-            persona=self.prompts.get("persona"),
-            memory_instruction=self.prompts.get("memory_note"),
-        )
+        self.system_prompt = f"{self.prompts.get('persona')}\n\n{self.prompts.get('memory_note')}"
         self.store = store
         self.topics = topics
         self.facts = facts
@@ -193,23 +188,14 @@ class KaltsitAgent:
             return
         if size < self.summary_at_chars:
             return
-        try:
-            compact(
-                self.brain,
-                self.store,  # type: ignore[arg-type]
-                keep_turns=max(2, self.memory.max_turns),
-                prompt=self.prompts.get("summary"),
-            )
-        except ProviderError as exc:
-            log.warning("compaction skipped: %s", exc)
+        # compact() logs and skips on a failed summary call; it never raises.
+        compact(
+            self.brain,
+            self.store,  # type: ignore[arg-type]
+            keep_turns=max(2, self.memory.max_turns),
+            prompt=self.prompts.get("summary"),
+        )
 
     def _record(self, role: str, text: str) -> None:
         if self.store is not None:
             self.store.append(role, text)
-
-    def reset(self) -> None:
-        self.memory.reset()
-
-    @property
-    def use_memory(self) -> bool:
-        return len(self.memory) > 0
