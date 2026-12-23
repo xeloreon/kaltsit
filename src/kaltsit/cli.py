@@ -123,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.discord:
-        from kaltsit.discord_bot import run
+        from kaltsit.discord.bot import run
 
         try:
             run(config)
@@ -180,7 +180,7 @@ def run_console(config: Config, *, strict: bool = False) -> int:
 
     bot = None
     if config.discord.token:
-        from kaltsit.discord_bot import BackgroundBot
+        from kaltsit.discord.bot import BackgroundBot
 
         bot = BackgroundBot(config, agent)
         try:

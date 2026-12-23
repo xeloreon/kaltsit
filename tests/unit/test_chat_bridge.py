@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import unittest
 
-from kaltsit.chat_bridge import MAX_MESSAGE, ChatBridge, split_message
 from kaltsit.config import DiscordConfig
+from kaltsit.discord.bridge import MAX_MESSAGE, ChatBridge, split_message
 
 
 class FakeAgent:

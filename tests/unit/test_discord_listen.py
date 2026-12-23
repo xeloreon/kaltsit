@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 
 from kaltsit.config import AudioConfig
-from kaltsit.discord_listen import (
+from kaltsit.discord.listen import (
     DISCORD_RATE,
     DiscordListener,
     UtteranceBuffer,

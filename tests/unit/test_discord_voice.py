@@ -7,7 +7,7 @@ import unittest
 
 import numpy as np
 
-from kaltsit.discord_voice import (
+from kaltsit.discord.voice import (
     DISCORD_CHANNELS,
     DISCORD_RATE,
     CallControl,

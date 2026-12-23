@@ -3,7 +3,7 @@
 The discord import lives inside the builder so ``--text``, tests and the voice path
 never pay for it, and a missing extra produces a message that says what to install.
 She does not join a voice channel on her own: the model calls ``join_voice`` /
-``leave_voice`` when asked (see :class:`kaltsit.discord_voice.CallControl`).
+``leave_voice`` when asked (see :class:`kaltsit.discord.voice.CallControl`).
 """
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ import time
 from typing import Any
 
 from kaltsit.brain.providers import build_agent
-from kaltsit.chat_bridge import ChatBridge
 from kaltsit.config import Config
+from kaltsit.discord.bridge import ChatBridge
 from kaltsit.utils.errors import ConfigError, KaltsitError
 
 log = logging.getLogger(__name__)
@@ -54,7 +54,7 @@ def build_client(config: Config, agent: Any = None):
             call.listener.paused = False
 
     async def answer(user_id: int, audio: Any) -> None:
-        from kaltsit.discord_listen import DISCORD_RATE
+        from kaltsit.discord.listen import DISCORD_RATE
 
         assert call is not None
         async with turn:
@@ -128,8 +128,8 @@ def _attach_call(config: Config, client: Any, agent: Any) -> _Call | None:
 
     A missing STT/TTS key only costs the call, never the text chat.
     """
-    from kaltsit.discord_listen import DiscordListener, make_sink
-    from kaltsit.discord_voice import CallControl, DiscordVoice
+    from kaltsit.discord.listen import DiscordListener, make_sink
+    from kaltsit.discord.voice import CallControl, DiscordVoice
     from kaltsit.stt import build_stt
     from kaltsit.tts import build_tts
 

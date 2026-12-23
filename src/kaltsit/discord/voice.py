@@ -1,6 +1,6 @@
 """Join a Discord voice channel on request, speak replies into it, start the recorder.
 
-Hearing lives in :mod:`kaltsit.discord_listen`; this module owns the connection,
+Hearing lives in :mod:`kaltsit.discord.listen`; this module owns the connection,
 the outgoing audio and :class:`CallControl`, which the model drives through the
 ``join_voice`` / ``leave_voice`` tools.
 """
