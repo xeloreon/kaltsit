@@ -15,6 +15,13 @@ from kaltsit.utils.errors import ConfigError, SynthesisError
 DEFAULT_OUTPUT_FORMAT = "pcm_24000"
 
 
+def describe_error(exc: Exception) -> str:
+    """`` (HTTP 401): <body>`` from an SDK error, for both TTS and STT messages."""
+    status = getattr(exc, "status_code", None)
+    where = f" (HTTP {status})" if status else ""
+    return f"{where}: {getattr(exc, 'body', None) or exc}"
+
+
 def sample_rate(output_format: str) -> int:
     """``pcm_24000`` -> 24000. The API encodes the rate in the format name."""
     _, _, rate = output_format.partition("_")
@@ -69,9 +76,6 @@ class ElevenLabsClient:
             )
             raw = b"".join(chunks)
         except Exception as exc:
-            status = getattr(exc, "status_code", None)
-            where = f" (HTTP {status})" if status else ""
-            detail = getattr(exc, "body", None) or exc
-            raise SynthesisError(f"elevenlabs synthesis failed{where}: {detail}") from exc
+            raise SynthesisError(f"elevenlabs synthesis failed{describe_error(exc)}") from exc
 
         return to_audio(raw), self.sample_rate

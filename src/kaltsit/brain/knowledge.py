@@ -3,20 +3,20 @@
 from __future__ import annotations
 
 import logging
-import re
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
+from kaltsit.brain.fts import match_query
+
 log = logging.getLogger(__name__)
 
-_WORD = re.compile(r"\w+", re.UNICODE)
+#: A chain head is a row no newer row supersedes, i.e. the current value.
+_IS_HEAD = "rowid NOT IN (SELECT supersedes FROM facts WHERE supersedes IS NOT NULL)"
 
 
-def match_query(text: str) -> str:
-    """FTS5 MATCH from free text: quoted words OR'd, so punctuation cannot error."""
-    words = _WORD.findall(text or "")
-    return " OR ".join(f'"{word}"' for word in words)
+def _fact(row: tuple) -> dict[str, object]:
+    return {"id": row[0], "subject": row[1], "content": row[2]}
 
 
 class FactStore:
@@ -46,8 +46,7 @@ class FactStore:
     def head(self, subject: str) -> int | None:
         with sqlite3.connect(self.path) as db:
             row = db.execute(
-                "SELECT rowid FROM facts WHERE subject = ? AND rowid NOT IN "
-                "(SELECT supersedes FROM facts WHERE supersedes IS NOT NULL) "
+                f"SELECT rowid FROM facts WHERE subject = ? AND {_IS_HEAD} "
                 "ORDER BY rowid DESC LIMIT 1",
                 (subject,),
             ).fetchone()
@@ -63,12 +62,11 @@ class FactStore:
             return []
         with sqlite3.connect(self.path) as db:
             rows = db.execute(
-                "SELECT rowid, subject, content FROM facts WHERE facts MATCH ? AND rowid NOT IN "
-                "(SELECT supersedes FROM facts WHERE supersedes IS NOT NULL) "
+                f"SELECT rowid, subject, content FROM facts WHERE facts MATCH ? AND {_IS_HEAD} "
                 "ORDER BY bm25(facts) LIMIT ?",
                 (query, limit),
             ).fetchall()
-        hits = [{"id": row[0], "subject": row[1], "content": row[2]} for row in rows]
+        hits = [_fact(row) for row in rows]
         log.debug("facts match %r -> %d hit(s): %s", query, len(hits), [h["subject"] for h in hits])
         return hits
 
@@ -81,7 +79,7 @@ class FactStore:
             row = db.execute(
                 "SELECT rowid, subject, content FROM facts WHERE rowid = ?", (fact_id,)
             ).fetchone()
-        return {"id": row[0], "subject": row[1], "content": row[2]} if row else None
+        return _fact(row) if row else None
 
     def history(self, subject: str) -> list[dict[str, object]]:
         """Every value ever stored for one subject, newest first."""
@@ -90,7 +88,7 @@ class FactStore:
                 "SELECT rowid, subject, content FROM facts WHERE subject = ? ORDER BY rowid DESC",
                 (subject,),
             ).fetchall()
-        return [{"id": row[0], "subject": row[1], "content": row[2]} for row in rows]
+        return [_fact(row) for row in rows]
 
     def count(self) -> int:
         with sqlite3.connect(self.path) as db:

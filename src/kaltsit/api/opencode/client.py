@@ -11,6 +11,7 @@ id per conversation.
 
 from __future__ import annotations
 
+import functools
 import uuid
 
 from kaltsit.api.chat_completions import ChatCompletionsClient
@@ -19,9 +20,10 @@ from kaltsit.api.chat_completions import ChatCompletionsClient
 class OpenCodeClient(ChatCompletionsClient):
     label = "opencode"
 
-    def __init__(self, base_url: str, **kwargs: object) -> None:
-        super().__init__(base_url, **kwargs)  # type: ignore[arg-type]
-        self.session_id = uuid.uuid4().hex
+    @functools.cached_property
+    def session_id(self) -> str:
+        """One id per client, so Go can route and cache one conversation together."""
+        return uuid.uuid4().hex
 
     def build_headers(self) -> dict[str, str]:
         headers = super().build_headers()

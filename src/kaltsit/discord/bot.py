@@ -1,7 +1,7 @@
 """Discord transport: wire :class:`ChatBridge` (and the voice call) to py-cord.
 
-The discord import lives inside the builder so ``--text``, tests and the voice path
-never pay for it, and a missing extra produces a message that says what to install.
+py-cord is imported inside the builder, so tests and non-Discord runs import this
+module without the extra, and a missing extra says what to install.
 She does not join a voice channel on her own: the model calls ``join_voice`` /
 ``leave_voice`` when asked (see :class:`kaltsit.discord.voice.CallControl`).
 """
@@ -14,9 +14,12 @@ import threading
 import time
 from typing import Any
 
-from kaltsit.brain.providers import build_agent
+from kaltsit.brain.agent import build_agent
 from kaltsit.config import Config
 from kaltsit.discord.bridge import ChatBridge
+from kaltsit.discord.listen import DiscordListener, make_sink
+from kaltsit.discord.pcm import DISCORD_RATE
+from kaltsit.discord.voice import CallControl, DiscordVoice
 from kaltsit.utils.errors import ConfigError, KaltsitError
 
 log = logging.getLogger(__name__)
@@ -38,45 +41,7 @@ def build_client(config: Config, agent: Any = None):
     intents = discord.Intents.default()
     intents.message_content = True
     client = discord.Client(intents=intents)
-    call = _attach_call(config, client, agent)
-    turn = asyncio.Lock()
-
-    async def say(text: str) -> None:
-        """Speak into the call with the ears closed, so she never hears herself."""
-        if call is None or call.voice.voice_client is None:
-            return
-        call.listener.paused = True
-        call.listener.clear()
-        try:
-            await call.voice.speak(text)
-        finally:
-            call.listener.clear()
-            call.listener.paused = False
-
-    async def answer(user_id: int, audio: Any) -> None:
-        from kaltsit.discord.listen import DISCORD_RATE
-
-        assert call is not None
-        async with turn:
-            try:
-                heard = await asyncio.to_thread(call.stt.transcribe, audio, DISCORD_RATE)
-                heard = (heard or "").strip()
-                if not heard:
-                    return
-                log.info("Discord voice: heard %s: %r", user_id, heard[:120])
-                call.control.requester = user_id
-                reply = await asyncio.to_thread(agent.respond, heard, source="voice")
-            except KaltsitError as exc:
-                log.warning("Discord voice: turn failed: %s", exc)
-                return
-            await say(reply)
-
-    async def listen_loop() -> None:
-        assert call is not None
-        while True:
-            await asyncio.sleep(0.2)
-            for user_id, audio in call.listener.ready(time.monotonic()):
-                await answer(user_id, audio)
+    call = VoiceCall.attach(config, client, agent)
 
     @client.event
     async def on_ready() -> None:
@@ -84,7 +49,7 @@ def build_client(config: Config, agent: Any = None):
         if call is not None and call.control.loop is None:
             # on_ready also fires on gateway reconnects: start the poller once.
             call.control.loop = asyncio.get_running_loop()
-            client.loop.create_task(listen_loop())
+            client.loop.create_task(call.listen_loop())
 
     @client.event
     async def on_message(message) -> None:
@@ -107,57 +72,101 @@ def build_client(config: Config, agent: Any = None):
             return
         for chunk in chunks:
             await message.channel.send(chunk)
-        async with turn:
-            await say("\n\n".join(chunks))
+        if call is not None:
+            await call.speak("\n\n".join(chunks))
 
     return client
 
 
-class _Call:
-    """The voice-call pieces, built once at startup."""
+class VoiceCall:
+    """The voice call: hears utterances, answers through the agent, speaks back.
 
-    def __init__(self, voice: Any, listener: Any, stt: Any, control: Any) -> None:
+    One lock covers every spoken turn (heard speech and echoed text replies), so
+    she never talks over herself.
+    """
+
+    def __init__(
+        self, agent: Any, voice: DiscordVoice, listener: DiscordListener, stt: Any
+    ) -> None:
+        self.agent = agent
         self.voice = voice
         self.listener = listener
         self.stt = stt
-        self.control = control
+        self.control: CallControl  # set by attach(); needs the client
+        self._turn = asyncio.Lock()
 
+    @classmethod
+    def attach(cls, config: Config, client: Any, agent: Any) -> VoiceCall | None:
+        """Build the call and hand ``join_voice``/``leave_voice`` to the model.
 
-def _attach_call(config: Config, client: Any, agent: Any) -> _Call | None:
-    """Build the voice pieces and hand ``join_voice``/``leave_voice`` to the model.
+        A missing STT/TTS key only costs the call, never the text chat.
+        """
+        from kaltsit.stt import build_stt
+        from kaltsit.tts import build_tts
 
-    A missing STT/TTS key only costs the call, never the text chat.
-    """
-    from kaltsit.discord.listen import DiscordListener, make_sink
-    from kaltsit.discord.voice import CallControl, DiscordVoice
-    from kaltsit.stt import build_stt
-    from kaltsit.tts import build_tts
+        if not agent.tools_on:
+            log.info("Discord voice: off (join/leave are tools; needs BRAIN_TOOLS=auto|always)")
+            return None
+        try:
+            voice = DiscordVoice(build_tts(config))
+            stt = build_stt(config)
+        except KaltsitError as exc:
+            log.warning("Discord voice: off: %s", exc)
+            return None
+        call = cls(agent, voice, DiscordListener(config.audio, config.discord.allowed_ids()), stt)
+        call.control = CallControl(
+            client,
+            voice,
+            start_listening=call._start_listening,
+            stop_listening=call.listener.clear,
+            fallback_channel_id=config.discord.voice_channel_id,
+        )
+        agent.toolbox.call_control = call.control
+        return call
 
-    if agent.toolbox is None or config.brain.tools == "off":
-        log.info("Discord voice: off (join/leave are tools; needs BRAIN_TOOLS=auto|always)")
-        return None
-    try:
-        voice = DiscordVoice(build_tts(config))
-        stt = build_stt(config)
-    except KaltsitError as exc:
-        log.warning("Discord voice: off: %s", exc)
-        return None
-    listener = DiscordListener(config.audio, config.discord.allowed_ids())
-
-    def start_listening() -> None:
-        listener.clear()
-        voice.listen(make_sink(lambda uid, pcm: listener.feed(uid, pcm, time.monotonic())))
+    def _start_listening(self) -> None:
+        self.listener.clear()
+        feed = self.listener.feed
+        self.voice.listen(make_sink(lambda uid, pcm: feed(uid, pcm, time.monotonic())))
         log.info("Discord voice: listening")
 
-    control = CallControl(
-        client,
-        voice,
-        start_listening=start_listening,
-        stop_listening=listener.clear,
-        fallback_channel_id=config.discord.voice_channel_id,
-    )
-    agent.toolbox.call_control = control
-    return _Call(voice, listener, stt, control)
+    async def speak(self, text: str) -> None:
+        """Say ``text`` in the call, if she is in one."""
+        async with self._turn:
+            await self._say(text)
+
+    async def _say(self, text: str) -> None:
+        """Speak with the ears closed, so she never hears herself."""
+        if self.voice.voice_client is None:
+            return
+        self.listener.paused = True
+        self.listener.clear()
+        try:
+            await self.voice.speak(text)
+        finally:
+            self.listener.clear()
+            self.listener.paused = False
+
+    async def answer(self, user_id: int, audio: Any) -> None:
+        async with self._turn:
+            try:
+                heard = await asyncio.to_thread(self.stt.transcribe, audio, DISCORD_RATE)
+                heard = (heard or "").strip()
+                if not heard:
+                    return
+                log.info("Discord voice: heard %s: %r", user_id, heard[:120])
+                self.control.requester = user_id
+                reply = await asyncio.to_thread(self.agent.respond, heard, source="voice")
+            except KaltsitError as exc:
+                log.warning("Discord voice: turn failed: %s", exc)
+                return
+            await self._say(reply)
+
+    async def listen_loop(self) -> None:
+        while True:
+            await asyncio.sleep(0.2)
+            for user_id, audio in self.listener.ready(time.monotonic()):
+                await self.answer(user_id, audio)
 
 
 def run(config: Config) -> None:

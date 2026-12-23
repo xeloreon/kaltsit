@@ -11,15 +11,8 @@ import json
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Protocol
 
 log = logging.getLogger(__name__)
-
-
-class TurnSink(Protocol):
-    """Anything that can record a turn; ``TurnStore`` is the real one."""
-
-    def append(self, role: str, text: str) -> None: ...
 
 
 def _record(role: str, text: str) -> str:

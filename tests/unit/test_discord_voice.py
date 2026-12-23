@@ -7,14 +7,8 @@ import unittest
 
 import numpy as np
 
-from kaltsit.discord.voice import (
-    DISCORD_CHANNELS,
-    DISCORD_RATE,
-    CallControl,
-    DiscordVoice,
-    pcm_for_discord,
-    pick_channel,
-)
+from kaltsit.discord.pcm import DISCORD_CHANNELS, DISCORD_RATE, pcm_for_discord
+from kaltsit.discord.voice import CallControl, DiscordVoice, pick_channel
 
 
 class FakeTTS:

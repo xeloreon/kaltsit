@@ -7,7 +7,8 @@ import importlib.util
 import unittest
 from unittest import mock
 
-from kaltsit.brain.providers import ENGINES, build_agent, build_brain
+from kaltsit.brain.agent import build_agent
+from kaltsit.brain.providers import ENGINES, build_brain
 from kaltsit.config import BRAIN_ENGINES, STT_ENGINES, TTS_ENGINES, Config, SttConfig
 from kaltsit.stt import ENGINES as STT_ENGINE_MAP
 from kaltsit.stt import build_stt

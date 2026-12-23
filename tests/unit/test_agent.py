@@ -2,18 +2,24 @@
 
 from __future__ import annotations
 
+import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 
 from kaltsit.brain import prompts
 from kaltsit.brain.agent import KaltsitAgent
 from kaltsit.brain.memory import ConversationMemory
+from kaltsit.brain.store import TurnStore
 from kaltsit.utils.errors import ProviderError
 
 
-class FakeStore:
+class FakeStore(TurnStore):
+    """A real store on a throwaway path that also remembers what it was given."""
+
     def __init__(self):
+        super().__init__(Path(tempfile.mkdtemp()) / "memory.jsonl")
         self.lines: list[tuple[str, str]] = []
 
     def append(self, role, text):

@@ -3,19 +3,16 @@
 from __future__ import annotations
 
 import logging
-import re
 import sqlite3
 from pathlib import Path
 
+from kaltsit.brain.fts import match_query
+
 log = logging.getLogger(__name__)
 
-_WORD = re.compile(r"\w+", re.UNICODE)
 
-
-def match_query(text: str) -> str:
-    """FTS5 MATCH from free text: quoted words OR'd, so punctuation cannot error."""
-    words = _WORD.findall(text or "")
-    return " OR ".join(f'"{word}"' for word in words)
+def _topic(row: tuple) -> dict[str, object]:
+    return {"id": row[0], "title": row[1], "summary": row[2]}
 
 
 class TopicStore:
@@ -45,7 +42,7 @@ class TopicStore:
                 "ORDER BY bm25(topics) LIMIT ?",
                 (query, limit),
             ).fetchall()
-        hits = [{"id": row[0], "title": row[1], "summary": row[2]} for row in rows]
+        hits = [_topic(row) for row in rows]
         log.debug("topics match %r -> %d hit(s): %s", query, len(hits), [h["title"] for h in hits])
         return hits
 
@@ -54,7 +51,7 @@ class TopicStore:
             row = db.execute(
                 "SELECT rowid, title, summary FROM topics WHERE rowid = ?", (topic_id,)
             ).fetchone()
-        return {"id": row[0], "title": row[1], "summary": row[2]} if row else None
+        return _topic(row) if row else None
 
     def update(self, topic_id: int, title: str, summary: str) -> bool:
         """Rewrite an existing topic; False when the id is unknown."""

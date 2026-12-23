@@ -6,8 +6,8 @@ lines; the complexity (HTTP, SDKs, parsing) is in ``api/``.
 
 Adding an engine: write one class here + a transport in ``api/``, then add the
 row to ``ENGINES``. Engines read the same ``BrainConfig`` fields (``api_key``,
-``model``, ``base_url``, ``max_tokens``, ``timeout``), so config never grows a
-per-vendor key.
+``model``, ``base_url``, ``max_tokens``, ``timeout``, ``reasoning``), so config
+never grows a per-vendor key.
 """
 
 from __future__ import annotations
@@ -16,19 +16,14 @@ import logging
 from collections.abc import Callable, Sequence
 from typing import Any
 
+from kaltsit.api.chat_completions import ChatCompletionsClient
 from kaltsit.api.claude import ClaudeClient
 from kaltsit.api.gemma import GemmaClient
 from kaltsit.api.opencode import OpenCodeClient
 from kaltsit.api.openrouter import OpenRouterClient
 from kaltsit.api.types import Completion
-from kaltsit.brain.agent import KaltsitAgent
 from kaltsit.brain.base import Brain, Message, split_system
-from kaltsit.brain.knowledge import FactStore
-from kaltsit.brain.memory import ConversationMemory
-from kaltsit.brain.prompts import FALLBACK_SYSTEM, PromptSet
-from kaltsit.brain.store import TurnStore
-from kaltsit.brain.toolbox import Toolbox
-from kaltsit.brain.topics import TopicStore
+from kaltsit.brain.prompts import FALLBACK_SYSTEM
 from kaltsit.config import BRAIN_ENGINES, BrainConfig, Config
 from kaltsit.utils.errors import ConfigError
 
@@ -49,14 +44,18 @@ DEFAULT_BASE_URLS = {
 }
 
 
-class GemmaBrain:
-    name = "gemma"
+class _ChatCompletionsBrain:
+    """Any OpenAI-compatible endpoint: subclasses pick the name and transport."""
+
+    name: str
+    client_cls: type[ChatCompletionsClient]
+    key_required: bool
 
     def __init__(self, config: BrainConfig) -> None:
-        self._client = GemmaClient(
-            config.base_url or DEFAULT_BASE_URLS["gemma"],
-            api_key=config.api_key,
-            model=config.model or DEFAULT_MODELS["gemma"],
+        self._client = self.client_cls(
+            config.base_url or DEFAULT_BASE_URLS[self.name],
+            api_key=config.require_api_key(self.name) if self.key_required else config.api_key,
+            model=config.model or DEFAULT_MODELS[self.name],
             timeout=config.timeout,
             reasoning=config.reasoning,
         )
@@ -68,6 +67,10 @@ class GemmaBrain:
         self, messages: Sequence[Message], *, tools: Sequence[dict[str, Any]] | None = None
     ) -> Completion:
         return self._client.complete(messages, tools=tools)
+
+
+class GemmaBrain(_ChatCompletionsBrain):
+    name, client_cls, key_required = "gemma", GemmaClient, False
 
 
 class ClaudeBrain:
@@ -100,27 +103,10 @@ class ClaudeBrain:
         return Completion(text=self.generate(messages))
 
 
-class OpenCodeBrain:
+class OpenCodeBrain(_ChatCompletionsBrain):
     """OpenCode Zen / Go: OpenAI-compatible, one key for both tiers."""
 
-    name = "opencode"
-
-    def __init__(self, config: BrainConfig) -> None:
-        self._client = OpenCodeClient(
-            config.base_url or DEFAULT_BASE_URLS["opencode"],
-            api_key=config.require_api_key("opencode"),
-            model=config.model or DEFAULT_MODELS["opencode"],
-            timeout=config.timeout,
-            reasoning=config.reasoning,
-        )
-
-    def generate(self, messages: Sequence[Message]) -> str:
-        return self.complete(messages).text
-
-    def complete(
-        self, messages: Sequence[Message], *, tools: Sequence[dict[str, Any]] | None = None
-    ) -> Completion:
-        return self._client.complete(messages, tools=tools)
+    name, client_cls, key_required = "opencode", OpenCodeClient, True
 
 
 class OpenRouterBrain:
@@ -156,46 +142,3 @@ def build_brain(config: Config, engine: str | None = None) -> Brain:
     if name not in ENGINES:
         raise ConfigError(f"unknown brain engine {name!r}; choose from {sorted(ENGINES)}")
     return ENGINES[name](config.brain)
-
-
-def build_agent(config: Config, engine: str | None = None) -> KaltsitAgent:
-    prompts = PromptSet(config.brain.config_dir)
-    from_disk = sorted(name for name, src in prompts.sources.items() if src != "built-in")
-    log.info(
-        "prompts: %d from %s, %d built-in %s",
-        len(from_disk),
-        config.brain.config_dir,
-        len(prompts.texts) - len(from_disk),
-        from_disk or "",
-    )
-
-    memory = ConversationMemory(
-        max_turns=config.memory.keep_turns,
-    )
-    store = TurnStore(config.data_dir / "memory.jsonl")
-    # Reload the recent tail so a restart continues the same conversation.
-    for user, reply in store.tail(max_turns=config.memory.keep_turns):
-        memory.add(user, reply)
-    web = None
-    if config.web.enabled:
-        from kaltsit.api.keenable import KeenableClient
-
-        web = KeenableClient(config.web.api_key)
-        log.info("web search: enabled (%s)", "keyed" if config.web.api_key else "keyless")
-        if config.brain.tools == "off":
-            log.warning("WEB_SEARCH=true but BRAIN_TOOLS=off — web tools will not be offered")
-
-    memory_db = config.data_dir / "memory.db"
-    topics, facts = TopicStore(memory_db), FactStore(memory_db)
-    return KaltsitAgent(
-        build_brain(config, engine),
-        memory,
-        store=store,
-        topics=topics,
-        facts=facts,
-        summary_at_chars=config.memory.summary_at_chars,
-        toolbox=Toolbox(topics, facts, web),
-        tool_mode=config.brain.tools,
-        max_tool_calls=config.brain.tool_calls,
-        prompts=prompts,
-    )

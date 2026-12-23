@@ -9,7 +9,7 @@ import sys
 from dataclasses import replace
 
 from kaltsit import __version__
-from kaltsit.brain.providers import build_agent
+from kaltsit.brain.agent import build_agent
 from kaltsit.config import BRAIN_ENGINES, Config, describe
 from kaltsit.utils.errors import KaltsitError
 
@@ -100,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.memory_stats:
-        print(memory_report(config.data_dir / "memory.jsonl"), end="")
+        print(memory_report(config.memory_path), end="")
         return 0
 
     configure_logging(args.verbose, config.log_level)
@@ -188,7 +188,7 @@ def run_console(config: Config) -> int:
     _install_sigterm_handler()
     console = Console(
         agent,
-        memory_report=lambda: memory_report(config.data_dir / "memory.jsonl"),
+        memory_report=lambda: memory_report(config.memory_path),
         config_report=lambda: describe(config),
         build_call=lambda: build_pipeline(config, agent),
     )

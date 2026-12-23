@@ -102,6 +102,13 @@ CALL_SCHEMAS: list[dict[str, Any]] = [
 FETCH_CHARS = 6000
 
 
+def _topic_id(args: dict[str, Any]) -> int | None:
+    try:
+        return int(args["id"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 class Toolbox:
     """Executes tool calls against the two stores, plus the web and the voice call
     when those are attached.
@@ -221,12 +228,12 @@ class Toolbox:
         return "\n".join(f"- topic {hit['id']}: {hit['title']} — {hit['summary']}" for hit in hits)
 
     def _read_topic(self, args: dict[str, Any]) -> str:
-        try:
-            topic = self.topics.get(int(args.get("id")))  # type: ignore[arg-type]
-        except (TypeError, ValueError):
+        topic_id = _topic_id(args)
+        if topic_id is None:
             return "error: id must be an integer"
+        topic = self.topics.get(topic_id)
         if topic is None:
-            return f"no topic with id {args.get('id')}"
+            return f"no topic with id {topic_id}"
         return f"{topic['title']}\n{topic['summary']}"
 
     def _save_fact(self, args: dict[str, Any]) -> str:
@@ -243,9 +250,8 @@ class Toolbox:
         if not title or not summary:
             return "error: save_topic needs a title and summary"
         if args.get("id") is not None:
-            try:
-                topic_id = int(args["id"])
-            except (TypeError, ValueError):
+            topic_id = _topic_id(args)
+            if topic_id is None:
                 return "error: id must be an integer"
             updated = self.topics.update(topic_id, title, summary)
             return f"updated topic {topic_id}" if updated else f"no topic with id {topic_id}"

@@ -15,15 +15,7 @@ from typing import Any
 import numpy as np
 
 from kaltsit.config import AudioConfig
-
-#: What py-cord hands a sink: 48 kHz, 16-bit, stereo PCM.
-DISCORD_RATE = 48000
-
-
-def mono_from_discord(pcm: bytes) -> np.ndarray:
-    """Interleaved stereo int16 -> mono float32 in [-1, 1]."""
-    samples = np.frombuffer(pcm[: len(pcm) - len(pcm) % 4], dtype="<i2")
-    return samples.reshape(-1, 2).mean(axis=1).astype(np.float32) / 32768.0
+from kaltsit.discord.pcm import DISCORD_RATE, mono_from_discord
 
 
 class UtteranceBuffer:

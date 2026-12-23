@@ -12,14 +12,6 @@ from typing import Any
 
 from kaltsit.utils.errors import KaltsitError
 
-HELP = """commands:
-  /chat     typed chat with Kal'tsit (Ctrl+C to come back)
-  /call     voice call on this device: mic in, speakers out (Ctrl+C to hang up)
-  /memory   memory size: turns, chars, summary, archive
-  /config   the effective configuration, secrets masked
-  /help     this list
-  /quit     stop everything (Discord bot included)"""
-
 
 class Console:
     def __init__(
@@ -39,6 +31,28 @@ class Console:
         self.read = read
         self.write = write
         self._call: Any = None
+        #: name -> (handler, help line); /help is generated from this table.
+        self.commands: dict[str, tuple[Callable[[], None], str]] = {
+            "chat": (self.chat, "typed chat with Kal'tsit (Ctrl+C to come back)"),
+            "call": (
+                self.call,
+                "voice call on this device: mic in, speakers out (Ctrl+C to hang up)",
+            ),
+            "memory": (
+                lambda: self.write(self.memory_report().rstrip()),
+                "memory size: turns, chars, summary, archive",
+            ),
+            "config": (
+                lambda: self.write(self.config_report().rstrip()),
+                "the effective configuration, secrets masked",
+            ),
+            "help": (lambda: self.write(self.help()), "this list"),
+            "quit": (lambda: None, "stop everything (Discord bot included); also /exit"),
+        }
+
+    def help(self) -> str:
+        lines = [f"  /{name:<8} {text}" for name, (_, text) in self.commands.items()]
+        return "commands:\n" + "\n".join(lines)
 
     def run(self) -> None:
         self.write("Kal'tsit is running. Type /help for commands.")
@@ -56,17 +70,11 @@ class Console:
             command = line.lstrip("/").split()[0].lower()
             if command in ("quit", "exit"):
                 return
-            handler = {
-                "chat": self.chat,
-                "call": self.call,
-                "memory": lambda: self.write(self.memory_report().rstrip()),
-                "config": lambda: self.write(self.config_report().rstrip()),
-                "help": lambda: self.write(HELP),
-            }.get(command)
-            if handler is None:
+            entry = self.commands.get(command)
+            if entry is None:
                 self.write(f"unknown command {line!r}; /help lists them")
                 continue
-            handler()
+            entry[0]()
 
     def chat(self) -> None:
         self.write("chatting with Kal'tsit — Ctrl+C to go back")

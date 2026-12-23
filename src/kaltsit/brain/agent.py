@@ -1,6 +1,7 @@
-"""Agent = brain + bounded memory + response validation.
+"""Agent = brain + bounded memory + tools + response validation.
 
-The pipeline talks to this, never to a provider directly.
+Every front end (console, Discord, the local call) talks to this, never to a
+provider directly. ``build_agent`` wires one from config.
 """
 
 from __future__ import annotations
@@ -13,9 +14,11 @@ from kaltsit.brain.compact import compact
 from kaltsit.brain.knowledge import FactStore
 from kaltsit.brain.memory import ConversationMemory
 from kaltsit.brain.prompts import SOURCE_PROMPTS, PromptSet
-from kaltsit.brain.store import TurnSink
+from kaltsit.brain.providers import build_brain
+from kaltsit.brain.store import TurnStore
 from kaltsit.brain.toolbox import Toolbox
 from kaltsit.brain.topics import TopicStore
+from kaltsit.config import Config
 from kaltsit.utils.errors import ProviderError
 
 log = logging.getLogger(__name__)
@@ -26,7 +29,7 @@ class KaltsitAgent:
         self,
         brain: Brain,
         memory: ConversationMemory | None = None,
-        store: TurnSink | None = None,
+        store: TurnStore | None = None,
         topics: TopicStore | None = None,
         facts: FactStore | None = None,
         summary_at_chars: int = 0,
@@ -52,6 +55,11 @@ class KaltsitAgent:
         # One Kal'tsit, several front ends (terminal, Discord text, Discord voice):
         # turns take this lock so memory and the turn file never interleave.
         self._turn = threading.Lock()
+
+    @property
+    def tools_on(self) -> bool:
+        """Whether the model gets tools this run (and so does its own recall)."""
+        return self.toolbox is not None and self.tool_mode != "off"
 
     def respond(self, user_text: str, *, source: str = "chat") -> str:
         """Generate a reply, recording the turn only if it succeeded.
@@ -88,9 +96,10 @@ class KaltsitAgent:
 
     def _run(self, messages: list[Message]) -> str:
         """One model call, or a capped tool loop when tools are enabled."""
-        if self.toolbox is None or self.tool_mode == "off":
+        if not self.tools_on:
             return self.brain.generate(messages)
 
+        assert self.toolbox is not None
         tools = self.toolbox.schemas(self.tool_mode)
         used = 0
         history = list(messages)
@@ -136,7 +145,7 @@ class KaltsitAgent:
         summary = self._summary()
         if summary:
             parts.append(f"Earlier in this conversation:\n{summary}")
-        inject_reads = self.toolbox is None or self.tool_mode == "off"
+        inject_reads = not self.tools_on
         fact_hits = self.facts.search(text) if inject_reads and self.facts is not None else []
         topic_hits = (
             self.topics.search(text, limit=1) if inject_reads and self.topics is not None else []
@@ -148,7 +157,7 @@ class KaltsitAgent:
         if topic_hits:
             parts.append(f"Earlier topic — {topic_hits[0]['title']}: {topic_hits[0]['summary']}")
 
-        if self.toolbox is not None and self.tool_mode != "off":
+        if self.toolbox is not None and self.tools_on:
             hint = f"\n{self.prompts.get('tool_force')}" if self.tool_mode == "always" else ""
             parts.append(self.prompts.get("tool_rules") + hint)
             if self.toolbox.web is not None:
@@ -173,17 +182,14 @@ class KaltsitAgent:
         return "\n\n".join(parts)
 
     def _summary(self) -> str | None:
-        getter = getattr(self.store, "summary", None)
-        value = getter() if callable(getter) else None
-        return str(value) if value else None
+        return self.store.summary() if self.store is not None else None
 
     def _maybe_compact(self) -> None:
         """Fold the active file into a summary when it grows past the threshold."""
         if not self.summary_at_chars or self.store is None:
             return
-        path = getattr(self.store, "path", None)
         try:
-            size = path.stat().st_size if path is not None else 0
+            size = self.store.path.stat().st_size
         except OSError:
             return
         if size < self.summary_at_chars:
@@ -191,7 +197,7 @@ class KaltsitAgent:
         # compact() logs and skips on a failed summary call; it never raises.
         compact(
             self.brain,
-            self.store,  # type: ignore[arg-type]
+            self.store,
             keep_turns=max(2, self.memory.max_turns),
             prompt=self.prompts.get("summary"),
         )
@@ -199,3 +205,46 @@ class KaltsitAgent:
     def _record(self, role: str, text: str) -> None:
         if self.store is not None:
             self.store.append(role, text)
+
+
+def build_agent(config: Config, engine: str | None = None) -> KaltsitAgent:
+    """One Kal'tsit from config: brain, prompts, memory, stores and tools."""
+    prompts = PromptSet(config.brain.config_dir)
+    from_disk = sorted(name for name, src in prompts.sources.items() if src != "built-in")
+    log.info(
+        "prompts: %d from %s, %d built-in %s",
+        len(from_disk),
+        config.brain.config_dir,
+        len(prompts.texts) - len(from_disk),
+        from_disk or "",
+    )
+
+    memory = ConversationMemory(
+        max_turns=config.memory.keep_turns,
+    )
+    store = TurnStore(config.memory_path)
+    # Reload the recent tail so a restart continues the same conversation.
+    for user, reply in store.tail(max_turns=config.memory.keep_turns):
+        memory.add(user, reply)
+    web = None
+    if config.web.enabled:
+        from kaltsit.api.keenable import KeenableClient
+
+        web = KeenableClient(config.web.api_key)
+        log.info("web search: enabled (%s)", "keyed" if config.web.api_key else "keyless")
+        if config.brain.tools == "off":
+            log.warning("WEB_SEARCH=true but BRAIN_TOOLS=off — web tools will not be offered")
+
+    topics, facts = TopicStore(config.memory_db), FactStore(config.memory_db)
+    return KaltsitAgent(
+        build_brain(config, engine),
+        memory,
+        store=store,
+        topics=topics,
+        facts=facts,
+        summary_at_chars=config.memory.summary_at_chars,
+        toolbox=Toolbox(topics, facts, web),
+        tool_mode=config.brain.tools,
+        max_tool_calls=config.brain.tool_calls,
+        prompts=prompts,
+    )

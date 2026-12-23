@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 import soundfile as sf
 
+from kaltsit.api.elevenlabs.client import describe_error
 from kaltsit.utils.errors import ConfigError, TranscriptionError
 
 DEFAULT_MODEL = "scribe_v1"
@@ -56,9 +57,8 @@ class ElevenLabsSttClient:
                 file=("audio.wav", to_wav_bytes(audio, sampling_rate)),
             )
         except Exception as exc:
-            status = getattr(exc, "status_code", None)
-            where = f" (HTTP {status})" if status else ""
-            detail = getattr(exc, "body", None) or exc
-            raise TranscriptionError(f"elevenlabs transcription failed{where}: {detail}") from exc
+            raise TranscriptionError(
+                f"elevenlabs transcription failed{describe_error(exc)}"
+            ) from exc
 
         return (getattr(response, "text", "") or "").strip()

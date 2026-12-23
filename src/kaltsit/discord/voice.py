@@ -13,29 +13,10 @@ import logging
 from collections.abc import Callable, Coroutine, Iterable
 from typing import Any
 
-import numpy as np
-
+from kaltsit.discord.pcm import pcm_for_discord
 from kaltsit.utils.errors import ConfigError
 
 log = logging.getLogger(__name__)
-
-#: Discord accepts exactly this: 48 kHz, 16-bit signed, stereo.
-DISCORD_RATE = 48000
-DISCORD_CHANNELS = 2
-
-
-def pcm_for_discord(audio: Any, sample_rate: int, rate: int = DISCORD_RATE) -> bytes:
-    """Convert mono float32 in [-1, 1] to Discord's raw PCM format."""
-    mono = np.asarray(audio, dtype=np.float32).reshape(-1)
-    if sample_rate != rate and len(mono) > 1:
-        count = max(1, int(round(len(mono) * rate / sample_rate)))
-        mono = np.interp(
-            np.linspace(0, len(mono) - 1, count, dtype=np.float32),
-            np.arange(len(mono), dtype=np.float32),
-            mono,
-        ).astype(np.float32)
-    stereo = np.repeat(np.clip(mono, -1.0, 1.0)[:, None], DISCORD_CHANNELS, axis=1)
-    return (stereo * 32767).astype("<i2").tobytes()
 
 
 def pick_channel(channels: Iterable[Any], user_id: int) -> Any:

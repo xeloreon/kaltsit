@@ -239,6 +239,16 @@ class Config:
     log_level: str
     data_dir: Path
 
+    @property
+    def memory_path(self) -> Path:
+        """The turn log; the rolling summary and recent turns live here."""
+        return self.data_dir / "memory.jsonl"
+
+    @property
+    def memory_db(self) -> Path:
+        """sqlite FTS index of topics and facts."""
+        return self.data_dir / "memory.db"
+
     @classmethod
     def from_env(
         cls,
