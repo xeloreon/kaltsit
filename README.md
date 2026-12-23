@@ -173,19 +173,20 @@ make typecheck   # pyright
 src/kaltsit/
 ├── cli.py              argument parsing + wiring
 ├── console.py          the `make run` prompt: /chat, /call, /memory, ...
-├── pipeline.py         the local voice call (mic → STT → brain → TTS → speakers)
 ├── config.py           the only reader of os.environ; SETTINGS table = all config
 ├── api/                transports, one call each, plain data out:
 │                       chat_completions/ opencode/ gemma/ claude/ openrouter/
 │                       elevenlabs/ (tts, stt) keenable/ (web)
-├── audio/              vad.py (pure state machine), capture, playback, devices
+├── local_gateway/      this machine's mic + speakers: pipeline (the /call loop:
+│                       mic → STT → brain → TTS → speakers), vad (pure state
+│                       machine), capture, playback, devices
 ├── brain/              agent (+ build_agent), providers, prompts, toolbox,
 │                       memory, store (turn log), compact (summary), topics,
 │                       knowledge (facts), fts
 ├── discord_gateway/    bot, bridge (chat rules), voice, listen, pcm
 ├── stt/                engine registry (elevenlabs)
 ├── tts/                engine registry (elevenlabs) + stream.py (sentence splitting)
-└── utils/              errors (KaltsitError hierarchy)
+└── utils/              errors (KaltsitError hierarchy), common (resample)
 ```
 
 Adding an LLM provider = one `api/` transport + one class and one registry row in
@@ -210,7 +211,7 @@ TTS_ENGINES["my_tts"] = MyTts          # + "my_tts" in TTS_ENGINE_NAMES
 ```
 
 `build_stt` / `build_tts` then construct the selected one from `config.stt` /
-`config.tts`; nothing in `pipeline.py`, `cli.py` or the brain ever learns which
+`config.tts`; nothing in `local_gateway/pipeline.py`, `cli.py` or the brain ever learns which
 engine you picked. `kaltsit.tts.stream` gives you sentence splitting and the
 cancellable producer thread for free.
 

@@ -134,9 +134,9 @@ def main(argv: list[str] | None = None) -> int:
 def build_pipeline(config: Config, agent):
     """The local voice call: mic -> STT -> agent -> TTS -> speakers."""
     # Heavy imports happen only on the voice path, so text and the console stay fast.
-    from kaltsit.audio.capture import Microphone
-    from kaltsit.audio.playback import Speaker
-    from kaltsit.pipeline import Pipeline
+    from kaltsit.local_gateway.capture import Microphone
+    from kaltsit.local_gateway.pipeline import Pipeline
+    from kaltsit.local_gateway.playback import Speaker
     from kaltsit.stt import build_stt
     from kaltsit.tts import build_tts
 

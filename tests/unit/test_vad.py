@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from kaltsit.audio.vad import SpeechSegmenter, VadConfig
+from kaltsit.local_gateway.vad import SpeechSegmenter, VadConfig
 
 LOUD = [0.5] * 10
 QUIET = [0.0] * 10

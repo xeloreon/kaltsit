@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from kaltsit.audio.devices import describe_device
+from kaltsit.local_gateway.devices import describe_device
 
 
 def fake_query(**kwargs):

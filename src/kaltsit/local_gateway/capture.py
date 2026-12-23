@@ -7,9 +7,10 @@ import logging
 import numpy as np
 import sounddevice as sd
 
-from kaltsit.audio.devices import describe_device, device_rate, resample, resolve_device
-from kaltsit.audio.vad import SpeechSegmenter, VadConfig
 from kaltsit.config import AudioConfig
+from kaltsit.local_gateway.devices import describe_device, device_rate, resolve_device
+from kaltsit.local_gateway.vad import SpeechSegmenter, VadConfig
+from kaltsit.utils.common import resample
 from kaltsit.utils.errors import AudioError
 
 log = logging.getLogger(__name__)

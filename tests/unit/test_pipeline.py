@@ -7,7 +7,7 @@ import unittest
 from kaltsit.brain.agent import KaltsitAgent
 from kaltsit.brain.memory import ConversationMemory
 from kaltsit.config import default_config
-from kaltsit.pipeline import Pipeline
+from kaltsit.local_gateway.pipeline import Pipeline
 from kaltsit.utils.errors import TranscriptionError
 
 SAMPLE_RATE = 16000

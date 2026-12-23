@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from kaltsit.audio.devices import resample
+from kaltsit.utils.common import resample
 
 #: Both directions use exactly this: 48 kHz, 16-bit signed, stereo.
 DISCORD_RATE = 48000
