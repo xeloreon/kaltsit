@@ -1,62 +1,52 @@
 # Kaltsit AI Agent
 
-A voice assistant with a Kaltsit persona: microphone → speech-to-text → LLM →
-text-to-speech → speaker.
+An assistant with a Kaltsit persona that you can talk to by text or voice: in the
+terminal, on your own mic and speakers, and in Discord (text channels and a voice
+call). All of it is one Kal'tsit with one memory.
 
 ```
-mic ──► VAD ──► stt engine ──► brain (Gemma / Claude / OpenRouter) ──► tts engine ──► speaker
+mic / Discord ──► stt engine ──► brain (BRAIN_ENGINE) + tools ──► tts engine ──► speaker / Discord
 ```
 
-Both engines ship as ElevenLabs adapters over the official SDK: TTS streams PCM
-per sentence, STT uploads one WAV per utterance to Scribe. Both are registries,
-so nothing else in the code learns which provider you picked — swap one with two
-lines (see "Bring your own speech engine" below).
+The brain is any of `opencode`, `gemma`, `claude` or `openrouter`. Speech goes
+through ElevenLabs adapters over the official SDK: TTS streams PCM per sentence,
+STT uploads one WAV per utterance to Scribe. Both speech engines are registries, so
+nothing else in the code learns which provider you picked (see "Bring your own
+speech engine" below).
 
 ## Setup
 
-The core install is deliberately light — no torch, no model weights. It is enough
-for `kaltsit --text` with the default gemma provider.
-
-| Goal | Command |
-|---|---|
-| Text/LLM only (gemma) | `uv sync` |
-| + ElevenLabs TTS | `uv sync --extra elevenlabs` |
-| + dev tools | `uv sync --extra dev` |
-| + web search (Keenable) | `uv sync --extra web` |
-| + Discord bot / voice | `uv sync --extra discord` |
-| Claude brain | `uv pip install anthropic` |
-| OpenRouter brain | `uv pip install openrouter` |
-
-There is no `all` extra on purpose — combine the ones you need (pip:
-`-e ".[dev]"`). The Claude and OpenRouter SDKs are not declared at all; install
-only the one you use.
-
 ```bash
-uv sync --extra dev
+make sync                       # every extra: elevenlabs, discord, web, dev
 uv run kaltsit --text "hi"
 ```
+
+`make sync` runs `uv sync` with all extras. Plain `uv sync --extra X` **removes the
+extras you leave out**, so prefer `make sync`. For reference, the extras are:
+
+| Extra | Adds |
+|---|---|
+| `elevenlabs` | ElevenLabs TTS and STT (Scribe) |
+| `discord` | the Discord bot and voice call (py-cord) |
+| `web` | web search / fetch (Keenable) |
+| `dev` | ruff, pyright, pyinstaller |
+
+The Claude and OpenRouter SDKs are not declared at all; install only the one you
+use (`uv pip install anthropic` / `uv pip install openrouter`).
 
 Without uv:
 
 ```bash
 python3.12 -m venv .venv && . .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[elevenlabs,discord,web,dev]"
 ```
-
-You need a microphone and speakers for the voice loop, and a GPU for reasonable
-latency if your speech engine runs locally.
 
 ## Run
 
 ```bash
-uv run kaltsit            # console: Discord bot + /chat, /call, /memory, ...
-uv run kaltsit --text "hi"  # text-only: no mic, no TTS
-```
-
-Or via make (`make` picks `.venv` automatically once it exists):
-
-```bash
-make run                 # console: Discord bot + terminal commands
+make run                       # console: Discord bot + /chat, /call, /memory, ...
+uv run kaltsit --text "hi"     # one text turn: no mic, no TTS
+uv run kaltsit --discord       # the Discord bot alone
 python -m kaltsit --help
 ```
 
@@ -70,48 +60,44 @@ one Kal'tsit and one memory; turns run one at a time.
 /memory   memory size: turns, chars, summary, archive
 /config   the effective configuration, secrets masked
 /help     the list
-/quit     stop everything, Discord bot included
+/quit     stop everything, Discord bot included (also /exit)
 ```
 
-`kaltsit --text "..."` constructs only the LLM client, so it's the fastest way to
-check a provider without loading any speech model.
+`kaltsit --text "..."` constructs only the brain, so it's the fastest way to check
+a provider without touching any audio.
 
-## Web search
+## Tools
 
-Opt-in via `WEB_SEARCH=true`. It adds two tools to the same loop the memory tools
-use — `web_search(query)` and `web_fetch(url, prompt)` — backed by
-[Keenable](https://keenable.ai) (`uv sync --extra web`). Keyless works; put a free
-`KEENABLE_API_KEY` in `.env` for your own rate limit (100k requests/month) and a
-larger fetch batch.
+The model gets tools whenever its engine can call them (`opencode` and `gemma`
+today): memory (search/read/save facts and topics), web search when enabled, and
+the Discord call (join/leave). `claude` and `openrouter` cannot call tools yet, so
+they get none and fall back to code-side keyword recall (a warning is logged at
+startup). `BRAIN_TOOL_CALLS` caps tool calls per turn.
 
-Tools (memory, web, the Discord call) are always offered when the brain engine can
-call tools — `gemma` and `opencode` today. `claude` and `openrouter` cannot yet, so
-they get no tools and fall back to code-side keyword recall (a warning is logged).
+### Web search
+
+Opt-in via `WEB_SEARCH=true`. It adds `web_search(query)` and
+`web_fetch(url, prompt)`, backed by [Keenable](https://keenable.ai). Keyless works;
+put a free `KEENABLE_API_KEY` in `.env` for your own rate limit (100k
+requests/month) and a larger fetch batch.
 
 ## Discord
-
-Text chat only for now — the voice channel is a separate job.
 
 1. Create an application at https://discord.com/developers/applications, add a bot,
    and copy its token into `.env` as `DISCORD_TOKEN`.
 2. Enable **Message Content Intent** under Bot → Privileged Gateway Intents; the bot
    reads nothing without it.
-3. Invite it with the `bot` scope (and `applications.commands` if you add any).
+3. Invite it with the `bot` scope.
 4. Optional: `DISCORD_CHANNEL_ID` limits it to one guild channel; without it the bot
    only answers DMs. `DISCORD_ALLOWED_USERS` is a comma-separated id allowlist.
 
-```bash
-make sync                 # installs py-cord with the other extras
-make run                  # bot in the background; or `kaltsit --discord` for the bot alone
-```
-
-It shares the same memory, persona and `source="chat"` style as `--text`, so a
-Discord conversation continues the one Kal'tsit already has.
+Then `make run` (or `kaltsit --discord` for the bot alone). Discord text uses the
+`chat` reply style and the same memory as the terminal.
 
 ### Voice call
 
 Ask her to join ("join the call", by text or voice) and she joins the voice channel
-you are in — or `DISCORD_VOICE_CHANNEL_ID` if you are not in one. Ask her to leave
+you are in, or `DISCORD_VOICE_CHANNEL_ID` if you are not in one. Ask her to leave
 and she leaves. Join and leave are model tools (`join_voice` / `leave_voice`), so
 they need a tool-capable brain engine; she never joins on her own.
 
@@ -121,8 +107,7 @@ spoken while she is in a call. `DISCORD_ALLOWED_USERS` limits who she listens to
 
 Voice runs on py-cord pinned to a `master` commit: the DAVE voice-receive fix is
 merged there but not released on PyPI yet (2.8.0/2.8.1 crash when recording starts).
-
-Voice needs `libopus` (Debian/Ubuntu: `apt install libopus0`) — it is loaded from
+It needs `libopus` (Debian/Ubuntu: `apt install libopus0`), loaded from
 `libopus.so.0` automatically.
 
 ## Configuration
@@ -131,22 +116,18 @@ All settings come from the environment and `.env`; every key is listed and
 documented in `.env.example`, generated from the `SETTINGS` table in
 `src/kaltsit/config.py`, so the two can never drift.
 
-Precedence, highest first:
-
-```
-process environment  >  .env  >  optional config.toml  >  defaults in config.py
-```
-
 ```bash
-cp .env.example .env      # every override, already documented
-python -m kaltsit.config --write   # regenerate .env.example
-kaltsit --print-config    # what is actually in effect (secrets masked)
-kaltsit --memory-stats    # turns, message chars, summary chars, file + archive size
+cp .env.example .env                 # every override, already documented
+python -m kaltsit.config --write     # regenerate .env.example
+kaltsit --print-config               # what is actually in effect (secrets masked)
+kaltsit --memory-stats               # turns, message chars, summary chars, file + archive size
 ```
 
-A `config.toml` is optional and **not** generated: point `KALTSIT_CONFIG` (or
-`--config PATH`) at one if you prefer a file layer. Secrets (`BRAIN_API_KEY`,
-`STT_API_KEY`, `TTS_API_KEY`) are env-only either way. Only the selected engine's
+Precedence, highest first: process environment > `.env` > an optional
+`config.toml` > defaults in `config.py`. The TOML layer is opt-in: point
+`KALTSIT_CONFIG` (or `--config PATH`) at a file, or put `config.toml` in the repo
+root. Secrets (`BRAIN_API_KEY`, `STT_API_KEY`, `TTS_API_KEY`, `DISCORD_TOKEN`,
+`KEENABLE_API_KEY`) are env-only either way, and only the selected engine's
 credential is required.
 
 The most-touched keys:
@@ -157,7 +138,8 @@ The most-touched keys:
 | `brain.model` | empty | env `BRAIN_MODEL`; blank means the engine's own default |
 | `brain.base_url` | empty | env `BRAIN_BASE_URL`; blank uses the engine's default (gemma ngrok tunnel, OpenCode Zen) |
 | `brain.max_tokens` / `brain.timeout` | `1024` / `60.0` | env `BRAIN_MAX_TOKENS`, `BRAIN_TIMEOUT` |
-| `brain.config_dir` | `config` | env `KALTSIT_CONFIG_DIR`; folder holding the editable prompts (`PERSONA.md`, later `TOOL_RULES.md`, `SUMMARY.md`) |
+| `brain.reasoning` | `default` | env `BRAIN_REASONING`; thinking effort, `none` … `max`; `default` sends nothing |
+| `brain.config_dir` | `config` | env `KALTSIT_CONFIG_DIR`; folder of prompt overrides (`PERSONA.md`, `VOICE.md`, `CHAT.md`, …), usually outside the repo; a missing file keeps the built-in |
 | `brain.tool_calls` | `3` | env `BRAIN_TOOL_CALLS`; hard cap on tool calls per turn |
 | `brain.api_key` | env only | `BRAIN_API_KEY`; secret |
 | `stt.engine` / `tts.engine` | `elevenlabs` | env `STT_ENGINE`, `TTS_ENGINE`; picks the registered adapter |
@@ -165,41 +147,45 @@ The most-touched keys:
 | `tts.pipelined` | `true` | env `TTS_PIPELINED`; overlap synth with playback |
 | `tts.voice_id` | empty | env `TTS_VOICE_ID`; the voice to speak with |
 | `tts.model` | `eleven_multilingual_v2` | env `TTS_MODEL` |
-| `stt.api_key` / `tts.api_key` | env only | `STT_API_KEY`, `TTS_API_KEY`; engine-agnostic, never in `config.toml` |
+| `stt.api_key` / `tts.api_key` | env only | `STT_API_KEY`, `TTS_API_KEY`; engine-agnostic |
 | `audio.silence_threshold` | `0.009` | env `SILENCE_THRESHOLD`, RMS gate |
 | `audio.input_device` / `audio.output_device` | empty | env `AUDIO_INPUT_DEVICE`, `AUDIO_OUTPUT_DEVICE`; ALSA `hw:` name or index, empty = system default |
 | `web.enabled` | `false` | env `WEB_SEARCH`; adds `web_search`/`web_fetch` to the model's tools |
-| `web.api_key` | `""` | env `KEENABLE_API_KEY` (secret); optional — keyless works, a key raises the limits |
+| `web.api_key` | `""` | env `KEENABLE_API_KEY` (secret); optional, a key raises the limits |
 | `discord.channel_id` | `0` | env `DISCORD_CHANNEL_ID`; guild channel to answer in, `0` = DMs only |
+| `discord.voice_channel_id` | `0` | env `DISCORD_VOICE_CHANNEL_ID`; call channel when the asker is not in one |
 | `discord.allowed_users` | `""` | env `DISCORD_ALLOWED_USERS`; comma-separated ids, empty = anyone in the right place |
-| `discord.token` | `""` | env `DISCORD_TOKEN` (secret); required by `--discord` |
+| `discord.token` | `""` | env `DISCORD_TOKEN` (secret); needed for the bot |
 | `memory.keep_turns` | `8` | env `MEMORY_KEEP_TURNS`; recent turns kept verbatim in the prompt and in the active file |
 | `memory.summary_at_chars` | `24000` | env `MEMORY_SUMMARY_AT_CHARS`; active file size that triggers folding the older turns into the summary |
-
-`KALTSIT_CONFIG` (or `--config PATH`) selects a different config file.
 
 ## Tests
 
 ```bash
-make test    # core deps only: no models, mic, network, or API keys
+make test        # no mic, network or API keys needed
+make lint        # ruff check + format check
+make typecheck   # pyright
 ```
-
-A slow, opt-in integration marker exists for whatever engine you add
-(`KALTSIT_SLOW=1 pytest -m slow`); nothing uses it today.
 
 ## Layout
 
 ```
 src/kaltsit/
-├── cli.py          argument parsing + wiring (only file with if __name__)
-├── pipeline.py     the turn loop; dependencies injected
-├── config.py       the only reader of os.environ; SETTINGS table = all config
-├── api/            transports: one call each, plain data out
-│   └── gemma/ claude/ openrouter/     LLM requests
-├── audio/          vad.py (pure state machine), capture, playback
-├── stt/            engine registry (elevenlabs) + stream.py-free adapter
-├── tts/            engine registry (elevenlabs) + stream.py (pure splitting)
-└── brain/          base.py (Protocol), persona, memory, agent, providers
+├── cli.py              argument parsing + wiring
+├── console.py          the `make run` prompt: /chat, /call, /memory, ...
+├── pipeline.py         the local voice call (mic → STT → brain → TTS → speakers)
+├── config.py           the only reader of os.environ; SETTINGS table = all config
+├── api/                transports, one call each, plain data out:
+│                       chat_completions/ opencode/ gemma/ claude/ openrouter/
+│                       elevenlabs/ (tts, stt) keenable/ (web)
+├── audio/              vad.py (pure state machine), capture, playback, devices
+├── brain/              agent (+ build_agent), providers, prompts, toolbox,
+│                       memory, store (turn log), compact (summary), topics,
+│                       knowledge (facts), fts
+├── discord_gateway/    bot, bridge (chat rules), voice, listen, pcm
+├── stt/                engine registry (elevenlabs)
+├── tts/                engine registry (elevenlabs) + stream.py (sentence splitting)
+└── utils/              errors (KaltsitError hierarchy)
 ```
 
 Adding an LLM provider = one `api/` transport + one class and one registry row in
@@ -208,7 +194,7 @@ Adding an LLM provider = one `api/` transport + one class and one registry row i
 ## Bring your own speech engine
 
 Both registries hold one entry (`elevenlabs`). Any object satisfying the
-pipeline's protocols works — no base class, no registration ceremony beyond two
+pipeline's protocols works; no base class, no registration ceremony beyond two
 lines:
 
 ```python
@@ -230,7 +216,7 @@ cancellable producer thread for free.
 
 ## Requirements
 
-- Python 3.12 (pinned in `.python-version`; 3.15 is blocked by onnxruntime wheels)
-- A microphone and speakers
-- GPU recommended (CUDA) for STT/TTS
-- Optional: an LLM endpoint or API key for the provider you pick
+- Python 3.12 (pinned in `.python-version`)
+- An API key for the brain engine you pick, and an ElevenLabs key for voice
+- For `/call`: a microphone and speakers
+- For Discord voice: `libopus0`

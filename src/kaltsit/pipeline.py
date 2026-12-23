@@ -1,4 +1,4 @@
-"""The conversation loop.
+"""The local voice call (``/call``): mic -> STT -> agent -> TTS -> speaker.
 
 Dependencies are injected (mic, stt, agent, tts, speaker), so this module has no
 hardware or model imports and can be driven by fakes in tests.
@@ -81,7 +81,7 @@ class Pipeline:
     # -- loop --------------------------------------------------------------
 
     def run(self) -> None:
-        log.info("Kaltsit is ready (brain=%s). Ctrl-C to exit.", self.agent.brain.name)
+        log.info("call ready (brain=%s); Ctrl+C to hang up", self.agent.brain.name)
         try:
             while True:
                 try:
@@ -93,4 +93,4 @@ class Pipeline:
                     # Never silently swallow programming errors: full traceback.
                     log.exception("unexpected error during turn")
         except KeyboardInterrupt:
-            log.info("Exiting, bye!")
+            log.info("call ended")

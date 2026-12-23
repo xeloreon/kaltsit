@@ -1,7 +1,6 @@
-"""Chat-side logic shared by remote transports (Discord today).
+"""Discord chat rules: who to answer, and splitting replies at 2000 chars.
 
-Deliberately free of any network library so the filtering and splitting rules can
-be tested without a token, a connection or an event loop.
+Free of py-cord so the rules test without a token, a connection or an event loop.
 """
 
 from __future__ import annotations

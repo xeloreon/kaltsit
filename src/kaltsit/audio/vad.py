@@ -34,7 +34,7 @@ class VadConfig:
 class SpeechSegmenter:
     """Accumulate speech chunks until trailing silence or a duration cap.
 
-    Two independent caps, which the old implementation conflated:
+    Two independent caps:
       * ``idle_timeout``  — how long to wait for speech to *start*.
       * ``max_speech_duration`` — how long to record once speech has started.
     """

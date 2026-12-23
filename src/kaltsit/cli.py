@@ -21,7 +21,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--engine", choices=BRAIN_ENGINES, help="override BRAIN_ENGINE")
     parser.add_argument(
-        "--config", metavar="PATH", help="optional TOML config (default: ./config.toml if present)"
+        "--config",
+        metavar="PATH",
+        help="optional TOML layer (else $KALTSIT_CONFIG, else <repo>/config.toml if present)",
     )
     parser.add_argument(
         "--text",
@@ -74,7 +76,7 @@ def memory_report(path) -> str:
 
 
 def _install_sigterm_handler() -> None:
-    """Treat SIGTERM like Ctrl-C so the mic stream is released."""
+    """Treat SIGTERM like Ctrl-C so an open mic stream is released."""
 
     def handler(signum, frame):  # pragma: no cover - signal path
         raise KeyboardInterrupt

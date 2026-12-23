@@ -1,7 +1,7 @@
 """One ``/v1/chat/completions`` POST for any OpenAI-compatible endpoint.
 
-Gemma and OpenCode both speak this shape; the subclasses only set ``label`` and
-an optional ``hint`` so errors name the right thing.
+Gemma and OpenCode both speak this shape. Subclasses set ``label`` and an optional
+``hint`` so errors name the right thing, and may add headers.
 """
 
 from __future__ import annotations

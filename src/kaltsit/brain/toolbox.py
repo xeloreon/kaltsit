@@ -113,17 +113,18 @@ class Toolbox:
     """Executes tool calls against the two stores, plus the web and the voice call
     when those are attached.
 
-    ``call`` is the voice-call controller (``join() -> str``, ``leave() -> str``); only
-    the Discord bot attaches one, so other front ends never see the tools.
+    ``call_control`` is the voice-call controller (``join() -> str``,
+    ``leave() -> str``); only the Discord bot attaches one, so other front ends never
+    see those tools.
     """
 
     def __init__(
-        self, topics: TopicStore, facts: FactStore, web: Any = None, call: Any = None
+        self, topics: TopicStore, facts: FactStore, web: Any = None, call_control: Any = None
     ) -> None:
         self.topics = topics
         self.facts = facts
         self.web = web
-        self.call_control = call
+        self.call_control = call_control
 
     def schemas(self) -> list[dict[str, Any]]:
         schemas = list(SCHEMAS)
@@ -137,7 +138,7 @@ class Toolbox:
         """Run one tool; always returns text, never raises at the model.
 
         ``source`` records who asked: ``model`` when it came out of a tool_calls
-        response, ``code`` when a code path (compaction) drove it.
+        response, ``code`` if a code path ever drives a tool directly.
         """
         try:
             args = json.loads(arguments or "{}")

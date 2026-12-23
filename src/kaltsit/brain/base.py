@@ -17,7 +17,7 @@ def split_system(messages: Sequence[Message]) -> tuple[str, list[Message]]:
     """Separate the system message(s) from the conversation.
 
     SDKs disagree about whether ``system`` is a message or a parameter, so the
-    canonical list is split once, here, instead of in every provider.
+    canonical list is split here for the SDK-backed engines (Claude today).
     """
     system = "\n\n".join(message["content"] for message in messages if message["role"] == "system")
     conversation: list[Message] = [

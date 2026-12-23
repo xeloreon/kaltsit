@@ -8,14 +8,13 @@ version = "0.2.0"
 description = "A voice AI agent with an Arknights-inspired persona"
 readme = "README.md"
 requires-python = ">=3.12"
-# Interpreter is pinned to 3.12 in .python-version (uv honours it).
-# 3.15 currently fails to resolve because onnxruntime (via qwen-tts) has no
-# cp315 wheels yet; 3.12 is the supported target.
+# Interpreter is pinned to 3.12 in .python-version (uv honours it); 3.12 is the
+# supported target.
 license = {text = "MIT"}
 authors = [{name = "xeloreon"}]
 
 # Core: enough for `--text` with the default gemma provider, plus mic/speaker
-# plumbing. No torch, no model weights, no HTTP client beyond the stdlib.
+# plumbing. No HTTP client beyond the stdlib.
 # Provider SDKs (anthropic, openrouter) are deliberately NOT declared: they are
 # imported inside the adapter that needs them, so install only the one you use
 # (`uv pip install anthropic`) instead of every install carrying both.
@@ -26,8 +25,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The bundled TTS engine is ElevenLabs; its SDK is optional so `--text` installs
-# stay light.
+# ElevenLabs TTS and STT (Scribe); optional so `--text` installs stay light.
 elevenlabs = [
     "elevenlabs>=1.0",
 ]
@@ -46,12 +44,8 @@ web = [
     "keenable>=0.7",
 ]
 
-# Everything the app can use, short of dev tooling.
-# (No `all` aggregate: a self-referential extra makes pip look for the
-# unpublished package name. Combine extras instead:
-#   pip install -e ".[local,dev]"
-#   uv sync --extra local --extra dev)
-
+# No `all` extra: a self-referential one makes pip look up the unpublished
+# package name. `make sync` installs every extra.
 dev = [
     "pytest>=8",
     "ruff>=0.6",

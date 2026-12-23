@@ -1,4 +1,4 @@
-"""Compaction: fold the old half of the active file into one paragraph.
+"""Compaction: fold all but the last ``keep_turns`` turns into one paragraph.
 
 The model writes the prose; this module only does the bookkeeping. Nothing is
 extracted into topics or facts here — the brain saves those through its tools —

@@ -31,7 +31,7 @@ def pick_channel(channels: Iterable[Any], user_id: int) -> Any:
 
 
 class DiscordVoice:
-    """One voice connection: joins a channel and speaks reply text into it."""
+    """One voice connection: join/leave, play replies, start the recorder."""
 
     def __init__(self, tts: Any) -> None:
         self.tts = tts
@@ -72,7 +72,7 @@ class DiscordVoice:
         from discord.opus import is_loaded, load_opus
 
         if not is_loaded():
-            # discord.py looks for "opus", which many distros only ship as .so.0.
+            # py-cord looks for "opus"; Debian/Ubuntu only ship libopus.so.0.
             for name in ("libopus.so.0", "libopus.so", "opus"):
                 try:
                     load_opus(name)

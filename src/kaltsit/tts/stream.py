@@ -1,6 +1,6 @@
 """Text streaming for TTS: sentence splitting plus a cancellable pipeline.
 
-Deliberately free of torch/qwen imports so it can be unit-tested instantly.
+Pure Python, no audio or SDK imports, so it unit-tests instantly.
 """
 
 from __future__ import annotations
@@ -11,8 +11,8 @@ import threading
 from collections.abc import Callable, Generator, Iterable
 from typing import Any
 
-# Sentence terminators plus hard newlines. Ellipsis and full-width variants are
-# included because LLMs emit them and the old regex dropped them.
+# Sentence terminators plus hard newlines; ellipsis and full-width variants
+# included because LLMs emit them.
 SENTENCE_BOUNDARY = re.compile(r"(?<=[.。．！？!?…])\s*|\n+")
 
 _SENTINEL = object()
@@ -32,9 +32,9 @@ def pipeline(
 ) -> Generator[Any, None, None]:
     """Run a generator in a daemon thread, relaying items through a bounded queue.
 
-    Unlike the previous implementation this is cancellable: the consumer sets a
-    flag in its ``finally`` block, so a producer blocked on a full queue exits
-    instead of leaking a thread when the consumer raises or is interrupted.
+    Cancellable: the consumer sets a flag in its ``finally`` block, so a producer
+    blocked on a full queue exits instead of leaking a thread when the consumer
+    raises or is interrupted.
     """
     items: queue.Queue[Any] = queue.Queue(maxsize=max(1, queue_size))
     cancelled = threading.Event()

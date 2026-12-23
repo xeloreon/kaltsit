@@ -19,7 +19,7 @@ build:
 	$(PYTHON) -m PyInstaller --name kaltsit --onefile --paths src \
 		--specpath build --workpath build --distpath dist src/kaltsit/__main__.py
 
-# No torch, no model weights, no API keys: core deps only.
+# No mic, network or API keys needed.
 test:
 	PYTHONPATH=src $(PYTHON) -m unittest discover -s tests -t . -v
 
