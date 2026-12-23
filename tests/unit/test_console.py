@@ -89,9 +89,12 @@ class TestCommands(ConsoleCase):
         self.console("/quit", "/memory").run()
         self.assertNotIn("turns 3", self.out)
 
-    def test_ctrl_c_at_the_prompt_does_not_quit(self):
+    def test_ctrl_c_at_the_prompt_quits(self):
         self.console(KeyboardInterrupt(), "/memory").run()
-        self.assertIn("type /quit", self.text())
+        self.assertNotIn("turns 3", self.out)
+
+    def test_ctrl_c_in_chat_only_goes_back_to_the_prompt(self):
+        self.console("/chat", KeyboardInterrupt(), "/memory").run()
         self.assertIn("turns 3", self.out)
 
 
@@ -119,8 +122,10 @@ class TestCall(ConsoleCase):
         def broken():
             raise ConfigError("no microphone")
 
-        self.console("/call", "/memory", build_call=broken).run()
+        with self.assertLogs("kaltsit.console", level="ERROR") as logs:
+            self.console("/call", "/memory", build_call=broken).run()
         self.assertIn("call unavailable: no microphone", self.out)
+        self.assertIn("no microphone", "\n".join(logs.output))
         self.assertIn("turns 3", self.out)
 
 

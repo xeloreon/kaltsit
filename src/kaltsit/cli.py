@@ -11,7 +11,9 @@ from dataclasses import replace
 from kaltsit import __version__
 from kaltsit.brain.agent import build_agent
 from kaltsit.config import BRAIN_ENGINES, Config, describe
-from kaltsit.utils.errors import KaltsitError
+from kaltsit.utils.errors import AudioError, KaltsitError
+
+log = logging.getLogger(__name__)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -76,10 +78,16 @@ def memory_report(path) -> str:
 
 
 def _install_sigterm_handler() -> None:
-    """Treat SIGTERM like Ctrl-C so an open mic stream is released."""
+    """SIGTERM (``kill``, systemd) shuts everything down like ``/quit``.
+
+    It raises SystemExit, not KeyboardInterrupt: the console treats Ctrl+C as "go
+    back to the prompt", but a TERM must end the process. Unwinding still closes an
+    open mic stream and stops the Discord bot in ``run_console``'s ``finally``.
+    """
 
     def handler(signum, frame):  # pragma: no cover - signal path
-        raise KeyboardInterrupt
+        log.info("SIGTERM: shutting down")
+        raise SystemExit(0)
 
     try:
         signal.signal(signal.SIGTERM, handler)
@@ -131,12 +139,18 @@ def main(argv: list[str] | None = None) -> int:
     return run_console(config)
 
 
-def build_pipeline(config: Config, agent):
+def build_call_pipeline(config: Config, agent):
     """The local voice call: mic -> STT -> agent -> TTS -> speakers."""
     # Heavy imports happen only on the voice path, so text and the console stay fast.
-    from kaltsit.local_gateway.capture import Microphone
+    try:
+        from kaltsit.local_gateway.capture import Microphone
+        from kaltsit.local_gateway.playback import Speaker
+    except (ImportError, OSError) as exc:
+        # sounddevice raises OSError at import when the PortAudio library is missing.
+        raise AudioError(
+            f"no audio stack ({exc}); install PortAudio (Debian/Ubuntu: apt install libportaudio2)"
+        ) from exc
     from kaltsit.local_gateway.pipeline import Pipeline
-    from kaltsit.local_gateway.playback import Speaker
     from kaltsit.stt import build_stt
     from kaltsit.tts import build_tts
 
@@ -178,7 +192,7 @@ def run_console(config: Config) -> int:
         agent,
         memory_report=lambda: memory_report(config.memory_path),
         config_report=lambda: describe(config),
-        build_call=lambda: build_pipeline(config, agent),
+        build_call=lambda: build_call_pipeline(config, agent),
     )
     try:
         console.run()

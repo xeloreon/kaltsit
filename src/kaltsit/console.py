@@ -7,10 +7,13 @@ injected so the command handling tests without a terminal.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Any
 
 from kaltsit.utils.errors import KaltsitError
+
+log = logging.getLogger(__name__)
 
 
 class Console:
@@ -47,7 +50,10 @@ class Console:
                 "the effective configuration, secrets masked",
             ),
             "help": (lambda: self.write(self.help()), "this list"),
-            "quit": (lambda: None, "stop everything (Discord bot included); also /exit"),
+            "quit": (
+                lambda: None,
+                "stop everything (Discord bot included); also /exit or Ctrl+C here",
+            ),
         }
 
     def help(self) -> str:
@@ -59,12 +65,11 @@ class Console:
         while True:
             try:
                 line = self.read("kaltsit> ").strip()
-            except EOFError:
+            except (EOFError, KeyboardInterrupt):
+                # Ctrl+D / Ctrl+C at the prompt quit; inside /chat and /call, Ctrl+C
+                # only comes back here.
+                self.write("")
                 return
-            except KeyboardInterrupt:
-                # Easy to hit right after leaving a chat; quitting must be deliberate.
-                self.write("\n(type /quit to exit)")
-                continue
             if not line:
                 continue
             command = line.lstrip("/").split()[0].lower()
@@ -97,6 +102,7 @@ class Console:
             try:
                 self._call = self.build_call()
             except KaltsitError as exc:
+                log.error("call unavailable: %s", exc)
                 self.write(f"call unavailable: {exc}")
                 return
         self.write("call started — talk, Ctrl+C to hang up")

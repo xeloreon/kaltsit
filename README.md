@@ -60,7 +60,7 @@ one Kal'tsit and one memory; turns run one at a time.
 /memory   memory size: turns, chars, summary, archive
 /config   the effective configuration, secrets masked
 /help     the list
-/quit     stop everything, Discord bot included (also /exit)
+/quit     stop everything, Discord bot included (also /exit, or Ctrl+C at this prompt)
 ```
 
 `kaltsit --text "..."` constructs only the brain, so it's the fastest way to check

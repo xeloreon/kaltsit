@@ -65,7 +65,7 @@ class FakeBrain:
         return self.reply
 
 
-def build_pipeline(mic_audio=None, stt_error=None, tts_chunks=2, reply="as you wish."):
+def build_call_pipeline(mic_audio=None, stt_error=None, tts_chunks=2, reply="as you wish."):
     config = default_config()
     agent = KaltsitAgent(FakeBrain(reply), ConversationMemory())
     return Pipeline(
@@ -80,7 +80,7 @@ def build_pipeline(mic_audio=None, stt_error=None, tts_chunks=2, reply="as you w
 
 class TestPipeline(unittest.TestCase):
     def test_full_turn(self):
-        pipeline = build_pipeline()
+        pipeline = build_call_pipeline()
         reply = pipeline.run_once()
         self.assertEqual(reply, "as you wish.")
         self.assertEqual(pipeline.tts.seen, ["as you wish."])
@@ -88,30 +88,30 @@ class TestPipeline(unittest.TestCase):
         self.assertEqual(pipeline.speaker.played[0], ("wav0", 24000))
 
     def test_empty_recording_skips_everything(self):
-        pipeline = build_pipeline(mic_audio=[])
+        pipeline = build_call_pipeline(mic_audio=[])
         self.assertIsNone(pipeline.run_once())
         self.assertEqual(pipeline.stt.calls, 0)
         self.assertEqual(pipeline.tts.seen, [])
 
     def test_too_short_recording_skipped(self):
-        pipeline = build_pipeline(mic_audio=[0.1] * int(SAMPLE_RATE * 0.05))
+        pipeline = build_call_pipeline(mic_audio=[0.1] * int(SAMPLE_RATE * 0.05))
         self.assertIsNone(pipeline.run_once())
         self.assertEqual(pipeline.stt.calls, 0)
 
     def test_empty_transcript_skips_brain(self):
-        pipeline = build_pipeline()
+        pipeline = build_call_pipeline()
         pipeline.stt.text = "   "
         self.assertIsNone(pipeline.run_once())
         self.assertEqual(pipeline.tts.seen, [])
         self.assertEqual(len(pipeline.agent.memory), 0)
 
     def test_transcription_error_propagates(self):
-        pipeline = build_pipeline(stt_error=TranscriptionError("model exploded"))
+        pipeline = build_call_pipeline(stt_error=TranscriptionError("model exploded"))
         with self.assertRaises(TranscriptionError):
             pipeline.run_once()
 
     def test_history_accumulates_across_turns(self):
-        pipeline = build_pipeline()
+        pipeline = build_call_pipeline()
         pipeline.run_once()
         pipeline.run_once()
         self.assertEqual(len(pipeline.agent.memory), 2)
