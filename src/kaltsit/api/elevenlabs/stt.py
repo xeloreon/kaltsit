@@ -7,10 +7,10 @@ without the package installed.
 from __future__ import annotations
 
 import io
+import wave
 from typing import Any
 
 import numpy as np
-import soundfile as sf
 
 from kaltsit.api.elevenlabs.client import describe_error
 from kaltsit.utils.errors import ConfigError, TranscriptionError
@@ -20,9 +20,13 @@ DEFAULT_MODEL = "scribe_v1"
 
 def to_wav_bytes(audio: Any, sample_rate: int) -> bytes:
     """Mono float32 samples -> 16-bit WAV bytes (what the endpoint accepts)."""
+    samples = np.clip(np.asarray(audio, dtype=np.float32).reshape(-1), -1.0, 1.0)
     buffer = io.BytesIO()
-    samples = np.asarray(audio, dtype=np.float32).reshape(-1)
-    sf.write(buffer, samples, samplerate=sample_rate, format="WAV", subtype="PCM_16")
+    with wave.open(buffer, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(sample_rate)
+        out.writeframes((samples * 32767).astype("<i2").tobytes())
     return buffer.getvalue()
 
 

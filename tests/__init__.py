@@ -1,7 +1,7 @@
 """Test package bootstrap.
 
 Puts ``src/`` on ``sys.path`` so tests can import ``kaltsit`` without an editable
-install. Works under both ``python -m unittest`` and ``pytest``.
+install (``make test`` runs them with ``python -m unittest``).
 """
 
 from __future__ import annotations

@@ -21,7 +21,6 @@ authors = [{name = "xeloreon"}]
 dependencies = [
     "numpy>=1.24",
     "sounddevice>=0.4.6",
-    "soundfile>=0.12",
 ]
 
 [project.optional-dependencies]
@@ -47,7 +46,6 @@ web = [
 # No `all` extra: a self-referential one makes pip look up the unpublished
 # package name. `make sync` installs every extra.
 dev = [
-    "pytest>=8",
     "ruff>=0.6",
     "pyright>=1.1",
     "pyinstaller>=6",
@@ -61,12 +59,6 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-markers = [
-    "slow: needs model weights or hardware; skipped by default",
-]
 
 [tool.ruff]
 line-length = 100

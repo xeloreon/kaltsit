@@ -1,7 +1,7 @@
 # Prefer the uv-managed venv (Python 3.12) when it exists; fall back to python3.
 PYTHON ?= $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; else echo python3; fi)
 
-.PHONY: sync run run-stag build test lint typecheck clean
+.PHONY: sync run build test lint typecheck clean
 
 # Install with every optional extra. `uv sync` prunes extras you leave out, so
 # syncing for one extra silently removes the others (and broke a run once).
@@ -10,9 +10,7 @@ sync:
 
 # Everything in one process: the Discord bot (if DISCORD_TOKEN is set) plus a
 # terminal console with /chat, /call, /memory, /config, /help, /quit.
-run: run-stag
-
-run-stag:
+run:
 	PYTHONPATH=src $(PYTHON) -m kaltsit
 
 build:
@@ -30,6 +28,7 @@ lint:
 typecheck:
 	$(PYTHON) -m pyright
 
+# Build output, caches and setuptools metadata; never .venv or data/.
 clean:
-	rm -rf build dist .pytest_cache .ruff_cache
-	find . -name '__pycache__' -type d -prune -exec rm -rf {} +
+	rm -rf build dist .ruff_cache src/*.egg-info
+	find src tests -name '__pycache__' -type d -prune -exec rm -rf {} +
