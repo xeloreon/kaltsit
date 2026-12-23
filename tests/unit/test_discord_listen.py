@@ -7,8 +7,8 @@ import unittest
 import numpy as np
 
 from kaltsit.config import AudioConfig
-from kaltsit.discord.listen import DiscordListener, UtteranceBuffer
-from kaltsit.discord.pcm import DISCORD_RATE, mono_from_discord
+from kaltsit.discord_gateway.listen import DiscordListener, UtteranceBuffer
+from kaltsit.discord_gateway.pcm import DISCORD_RATE, mono_from_discord
 
 AUDIO = AudioConfig(
     sample_rate=16000,

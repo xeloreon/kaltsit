@@ -3,7 +3,7 @@
 py-cord is imported inside the builder, so tests and non-Discord runs import this
 module without the extra, and a missing extra says what to install.
 She does not join a voice channel on her own: the model calls ``join_voice`` /
-``leave_voice`` when asked (see :class:`kaltsit.discord.voice.CallControl`).
+``leave_voice`` when asked (see :class:`kaltsit.discord_gateway.voice.CallControl`).
 """
 
 from __future__ import annotations
@@ -16,10 +16,10 @@ from typing import Any
 
 from kaltsit.brain.agent import build_agent
 from kaltsit.config import Config
-from kaltsit.discord.bridge import ChatBridge
-from kaltsit.discord.listen import DiscordListener, make_sink
-from kaltsit.discord.pcm import DISCORD_RATE
-from kaltsit.discord.voice import CallControl, DiscordVoice
+from kaltsit.discord_gateway.bridge import ChatBridge
+from kaltsit.discord_gateway.listen import DiscordListener, make_sink
+from kaltsit.discord_gateway.pcm import DISCORD_RATE
+from kaltsit.discord_gateway.voice import CallControl, DiscordVoice
 from kaltsit.utils.errors import ConfigError, KaltsitError
 
 log = logging.getLogger(__name__)
@@ -105,7 +105,9 @@ class VoiceCall:
         from kaltsit.tts import build_tts
 
         if not agent.tools_on:
-            log.info("Discord voice: off (join/leave are tools; needs BRAIN_TOOLS=auto|always)")
+            log.info(
+                "Discord voice: off (join/leave are tools; brain %s has none)", agent.brain.name
+            )
             return None
         try:
             voice = DiscordVoice(build_tts(config))

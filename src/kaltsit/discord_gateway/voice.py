@@ -1,6 +1,6 @@
 """Join a Discord voice channel on request, speak replies into it, start the recorder.
 
-Hearing lives in :mod:`kaltsit.discord.listen`; this module owns the connection,
+Hearing lives in :mod:`kaltsit.discord_gateway.listen`; this module owns the connection,
 the outgoing audio and :class:`CallControl`, which the model drives through the
 ``join_voice`` / ``leave_voice`` tools.
 """
@@ -13,7 +13,7 @@ import logging
 from collections.abc import Callable, Coroutine, Iterable
 from typing import Any
 
-from kaltsit.discord.pcm import pcm_for_discord
+from kaltsit.discord_gateway.pcm import pcm_for_discord
 from kaltsit.utils.errors import ConfigError
 
 log = logging.getLogger(__name__)

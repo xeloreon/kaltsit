@@ -38,8 +38,6 @@ DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config.toml"
 CONFIG_PATH_ENV = "KALTSIT_CONFIG"
 
 BRAIN_ENGINES = ("gemma", "claude", "openrouter", "opencode")
-#: How the model may use the memory tools: never, when it judges useful, or forced once.
-BRAIN_TOOL_MODES = ("off", "auto", "always")
 #: How hard the model thinks before answering; ``default`` sends nothing and leaves
 #: it to the model, ``none`` turns thinking off where the model allows it.
 BRAIN_REASONING_LEVELS = ("default", "none", "minimal", "low", "medium", "high", "xhigh", "max")
@@ -103,7 +101,6 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("brain", "base_url", "BRAIN_BASE_URL", "", "str"),
     Setting("brain", "max_tokens", "BRAIN_MAX_TOKENS", 1024, "int"),
     Setting("brain", "config_dir", "KALTSIT_CONFIG_DIR", PROJECT_ROOT / "config", "path"),
-    Setting("brain", "tools", "BRAIN_TOOLS", "auto", "str"),
     Setting("brain", "tool_calls", "BRAIN_TOOL_CALLS", 3, "int"),
     Setting("brain", "reasoning", "BRAIN_REASONING", "default", "str"),
     Setting("brain", "timeout", "BRAIN_TIMEOUT", 60.0, "float"),
@@ -214,7 +211,6 @@ class BrainConfig:
     base_url: str = ""
     max_tokens: int = 1024
     config_dir: Path = PROJECT_ROOT / "config"
-    tools: str = "auto"
     tool_calls: int = 3
     reasoning: str = "default"
     timeout: float = 60.0
@@ -273,7 +269,6 @@ class Config:
         }
 
         _choice(resolved, "brain", "engine", BRAIN_ENGINES, "BRAIN_ENGINE")
-        _choice(resolved, "brain", "tools", BRAIN_TOOL_MODES, "BRAIN_TOOLS")
         _choice(resolved, "brain", "reasoning", BRAIN_REASONING_LEVELS, "BRAIN_REASONING")
         _choice(resolved, "stt", "engine", STT_ENGINES, "STT_ENGINE")
         _choice(resolved, "tts", "engine", TTS_ENGINES, "TTS_ENGINE")

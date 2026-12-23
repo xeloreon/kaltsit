@@ -36,6 +36,11 @@ class FakeWeb:
         return "x" * (FETCH_CHARS + 500)
 
 
+class ToolCapable:
+    name = "fake"
+    supports_tools = True
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         db = Path(tempfile.mkdtemp()) / "memory.db"
@@ -46,13 +51,10 @@ class Base(unittest.TestCase):
 
 class TestSchemas(Base):
     def test_web_tools_only_when_a_client_is_wired(self):
-        names = [s["function"]["name"] for s in self.box.schemas("auto")]
+        names = [s["function"]["name"] for s in self.box.schemas()]
         self.assertEqual(names, [s["function"]["name"] for s in SCHEMAS + WEB_SCHEMAS])
-        other = [s["function"]["name"] for s in self.box_no_web.schemas("auto")]
+        other = [s["function"]["name"] for s in self.box_no_web.schemas()]
         self.assertEqual(other, [s["function"]["name"] for s in SCHEMAS])
-
-    def test_off_hides_every_tool(self):
-        self.assertIsNone(self.box.schemas("off"))
 
 
 class TestDispatch(Base):
@@ -85,20 +87,18 @@ class TestAgentWiring(unittest.TestCase):
         db = Path(tempfile.mkdtemp()) / "memory.db"
         self.web = FakeWeb()
         self.agent = KaltsitAgent(
-            brain=None,  # _system_for does not call the brain
+            brain=ToolCapable(),  # _system_for does not call the brain
             store=None,
             topics=TopicStore(db),
             facts=FactStore(db),
             toolbox=Toolbox(TopicStore(db), FactStore(db), self.web),
-            tool_mode="auto",
         )
         self.plain = KaltsitAgent(
-            brain=None,
+            brain=ToolCapable(),
             store=None,
             topics=TopicStore(db),
             facts=FactStore(db),
             toolbox=Toolbox(TopicStore(db), FactStore(db)),
-            tool_mode="auto",
         )
 
     def test_web_rules_appear_only_when_web_is_enabled(self):

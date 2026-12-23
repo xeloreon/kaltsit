@@ -14,7 +14,6 @@ class TestPromptRegistry(unittest.TestCase):
             "persona",
             "memory_note",
             "tool_rules",
-            "tool_force",
             "summary",
             "fallback_system",
             "voice_style",

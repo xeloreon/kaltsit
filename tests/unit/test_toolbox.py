@@ -21,6 +21,7 @@ class ToolBrain:
     """Returns queued completions; records the tools it was offered."""
 
     name = "fake"
+    supports_tools = True
 
     def __init__(self, results):
         self.results = list(results)
@@ -63,9 +64,8 @@ class TestToolSurface(Stores):
             ],
         )
 
-    def test_schemas_are_withheld_when_off(self):
-        self.assertIsNone(self.box.schemas("off"))
-        self.assertEqual(self.box.schemas("auto"), SCHEMAS)
+    def test_memory_schemas_by_default(self):
+        self.assertEqual(self.box.schemas(), SCHEMAS)
 
     def test_search_facts_returns_only_facts(self):
         self.facts.remember("llm_model", "deepseek-v4.1-flash")
@@ -152,9 +152,9 @@ class TestCallTools(Stores):
         return {s["function"]["name"] for s in schemas}
 
     def test_call_tools_only_when_a_call_is_attached(self):
-        self.assertNotIn("join_voice", self.names(self.box.schemas("auto")))
+        self.assertNotIn("join_voice", self.names(self.box.schemas()))
         self.box.call_control = FakeCall()
-        self.assertLessEqual({"join_voice", "leave_voice"}, self.names(self.box.schemas("auto")))
+        self.assertLessEqual({"join_voice", "leave_voice"}, self.names(self.box.schemas()))
 
     def test_without_a_call_the_tools_are_unknown(self):
         self.assertIn("unknown tool", self.box.call("join_voice", "{}"))
@@ -168,14 +168,13 @@ class TestCallTools(Stores):
 
 
 class TestToolLoop(Stores):
-    def agent(self, brain, mode="auto", max_calls=3):
+    def agent(self, brain, max_calls=3):
         return KaltsitAgent(
             brain,
             store=TurnStore(self.dir / "memory.jsonl"),
             topics=self.topics,
             facts=self.facts,
             toolbox=self.box,
-            tool_mode=mode,
             max_tool_calls=max_calls,
         )
 
@@ -218,15 +217,16 @@ class TestToolLoop(Stores):
         with self.assertRaises(ProviderError):
             self.agent(brain, max_calls=1).respond("loop forever")
 
-    def test_off_mode_never_sends_tools(self):
+    def test_engine_without_tools_falls_back_to_code_side_recall(self):
+        self.facts.remember("llm_model", "deepseek-v4.1-flash")
         brain = ToolBrain([Completion(text="plain answer")])
-        self.assertEqual(self.agent(brain, mode="off").respond("hi"), "plain answer")
+        brain.supports_tools = False
+        agent = self.agent(brain)
+        self.assertEqual(agent.respond("which model?"), "plain answer")
         self.assertIsNone(brain.offered[0])
-
-    def test_always_mode_adds_the_nudge(self):
-        brain = ToolBrain([Completion(text="ok")])
-        agent = self.agent(brain, mode="always")
-        self.assertIn("call search_facts and search_topics", agent._system_for("hi"))
+        system = brain.messages[0][0]["content"]
+        self.assertIn("deepseek-v4.1-flash", system)
+        self.assertNotIn("Memory tools are available", system)
 
     def test_tools_on_means_no_code_side_injection(self):
         self.facts.remember("llm_model", "deepseek-v4.1-flash")

@@ -125,9 +125,7 @@ class Toolbox:
         self.web = web
         self.call_control = call
 
-    def schemas(self, mode: str) -> list[dict[str, Any]] | None:
-        if mode == "off":
-            return None
+    def schemas(self) -> list[dict[str, Any]]:
         schemas = list(SCHEMAS)
         if self.web is not None:
             schemas += WEB_SCHEMAS

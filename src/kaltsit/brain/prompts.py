@@ -34,7 +34,6 @@ TOOL_RULES = """Memory tools are available. Use them like this:
   summary under 60 words.
 Search before claiming you do not know; never invent memories."""
 
-TOOL_FORCE = "Before answering, call search_facts and search_topics at least once."
 
 WEB_RULES = """Web tools are available. Use them like this:
 - web_search for anything that may have changed since your training: releases,
@@ -77,7 +76,6 @@ PROMPTS: dict[str, str] = {
     "persona": PERSONA,
     "memory_note": MEMORY_NOTE,
     "tool_rules": TOOL_RULES,
-    "tool_force": TOOL_FORCE,
     "web_rules": WEB_RULES,
     "call_rules": CALL_RULES,
     "summary": SUMMARY,
@@ -95,7 +93,6 @@ FILE_NAMES: dict[str, str] = {
     "persona": "PERSONA.md",
     "memory_note": "MEMORY_NOTE.md",
     "tool_rules": "TOOL_RULES.md",
-    "tool_force": "TOOL_FORCE.md",
     "web_rules": "WEB.md",
     "call_rules": "CALL.md",
     "summary": "SUMMARY.md",

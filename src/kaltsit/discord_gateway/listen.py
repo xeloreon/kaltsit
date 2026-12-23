@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 
 from kaltsit.config import AudioConfig
-from kaltsit.discord.pcm import DISCORD_RATE, mono_from_discord
+from kaltsit.discord_gateway.pcm import DISCORD_RATE, mono_from_discord
 
 
 class UtteranceBuffer:

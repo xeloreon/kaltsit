@@ -31,6 +31,9 @@ def split_system(messages: Sequence[Message]) -> tuple[str, list[Message]]:
 @runtime_checkable
 class Brain(Protocol):
     name: str
+    #: Whether ``complete`` honours ``tools``. Without it the agent falls back to
+    #: code-side recall and offers no tools.
+    supports_tools: bool
 
     def generate(self, messages: Sequence[Message]) -> str:
         """Return the assistant's reply for a full OpenAI-style message list."""

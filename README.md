@@ -50,7 +50,6 @@ latency if your speech engine runs locally.
 
 ```bash
 uv run kaltsit            # console: Discord bot + /chat, /call, /memory, ...
-uv run kaltsit --once -v  # one voice turn, verbose
 uv run kaltsit --text "hi"  # text-only: no mic, no TTS
 ```
 
@@ -85,9 +84,9 @@ use — `web_search(query)` and `web_fetch(url, prompt)` — backed by
 `KEENABLE_API_KEY` in `.env` for your own rate limit (100k requests/month) and a
 larger fetch batch.
 
-The web tools ride on the same `BRAIN_TOOLS` switch as the memory tools: with
-`BRAIN_TOOLS=off` they are not offered, and a warning is logged if `WEB_SEARCH=true`
-is set alongside it.
+Tools (memory, web, the Discord call) are always offered when the brain engine can
+call tools — `gemma` and `opencode` today. `claude` and `openrouter` cannot yet, so
+they get no tools and fall back to code-side keyword recall (a warning is logged).
 
 ## Discord
 
@@ -114,7 +113,7 @@ Discord conversation continues the one Kal'tsit already has.
 Ask her to join ("join the call", by text or voice) and she joins the voice channel
 you are in — or `DISCORD_VOICE_CHANNEL_ID` if you are not in one. Ask her to leave
 and she leaves. Join and leave are model tools (`join_voice` / `leave_voice`), so
-they need `BRAIN_TOOLS=auto` or `always`; she never joins on her own.
+they need a tool-capable brain engine; she never joins on her own.
 
 In the call she hears each speaker, cuts their speech at `SILENCE_DURATION` of
 quiet, and answers through STT → brain (voice style) → TTS. Text replies are also
@@ -159,7 +158,6 @@ The most-touched keys:
 | `brain.base_url` | empty | env `BRAIN_BASE_URL`; blank uses the engine's default (gemma ngrok tunnel, OpenCode Zen) |
 | `brain.max_tokens` / `brain.timeout` | `1024` / `60.0` | env `BRAIN_MAX_TOKENS`, `BRAIN_TIMEOUT` |
 | `brain.config_dir` | `config` | env `KALTSIT_CONFIG_DIR`; folder holding the editable prompts (`PERSONA.md`, later `TOOL_RULES.md`, `SUMMARY.md`) |
-| `brain.tools` | `auto` | env `BRAIN_TOOLS`; `off` \| `auto` \| `always` — may the model query/save memory; `off` falls back to code-side keyword injection |
 | `brain.tool_calls` | `3` | env `BRAIN_TOOL_CALLS`; hard cap on tool calls per turn |
 | `brain.api_key` | env only | `BRAIN_API_KEY`; secret |
 | `stt.engine` / `tts.engine` | `elevenlabs` | env `STT_ENGINE`, `TTS_ENGINE`; picks the registered adapter |

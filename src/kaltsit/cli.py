@@ -28,7 +28,6 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PROMPT",
         help="one text turn: print the reply and exit (no microphone, no TTS)",
     )
-    parser.add_argument("--once", action="store_true", help="exit after one voice turn")
     parser.add_argument(
         "--discord",
         action="store_true",
@@ -118,26 +117,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.discord:
-        from kaltsit.discord.bot import run
+        from kaltsit.discord_gateway.bot import run
 
         try:
             run(config)
         except KaltsitError as exc:
             print(f"discord failed: {exc}", file=sys.stderr)
             return 1
-        return 0
-
-    if args.once:
-        try:
-            pipeline = build_pipeline(config, build_agent(config))
-        except KaltsitError as exc:
-            print(f"startup failed: {exc}", file=sys.stderr)
-            return 1
-        _install_sigterm_handler()
-        try:
-            pipeline.run_once()
-        except KeyboardInterrupt:
-            pass
         return 0
 
     return run_console(config)
@@ -174,7 +160,7 @@ def run_console(config: Config) -> int:
 
     bot = None
     if config.discord.token:
-        from kaltsit.discord.bot import BackgroundBot
+        from kaltsit.discord_gateway.bot import BackgroundBot
 
         bot = BackgroundBot(config, agent)
         try:

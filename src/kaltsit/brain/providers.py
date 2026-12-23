@@ -50,6 +50,7 @@ class _ChatCompletionsBrain:
     name: str
     client_cls: type[ChatCompletionsClient]
     key_required: bool
+    supports_tools = True
 
     def __init__(self, config: BrainConfig) -> None:
         self._client = self.client_cls(
@@ -75,6 +76,7 @@ class GemmaBrain(_ChatCompletionsBrain):
 
 class ClaudeBrain:
     name = "claude"
+    supports_tools = False  # the anthropic SDK path has no tool wiring yet
 
     def __init__(self, config: BrainConfig) -> None:
         self._client = ClaudeClient(
@@ -99,7 +101,6 @@ class ClaudeBrain:
     def complete(
         self, messages: Sequence[Message], *, tools: Sequence[dict[str, Any]] | None = None
     ) -> Completion:
-        # The anthropic SDK path has no tool wiring yet: answer without tools.
         return Completion(text=self.generate(messages))
 
 
@@ -111,6 +112,7 @@ class OpenCodeBrain(_ChatCompletionsBrain):
 
 class OpenRouterBrain:
     name = "openrouter"
+    supports_tools = False  # the SDK call does not pass tools yet
 
     def __init__(self, config: BrainConfig) -> None:
         self._client = OpenRouterClient(config.require_api_key("openrouter"))

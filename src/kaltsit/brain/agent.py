@@ -34,7 +34,6 @@ class KaltsitAgent:
         facts: FactStore | None = None,
         summary_at_chars: int = 0,
         toolbox: Toolbox | None = None,
-        tool_mode: str = "off",
         max_tool_calls: int = 3,
         prompts: PromptSet | None = None,
     ) -> None:
@@ -50,7 +49,6 @@ class KaltsitAgent:
         #: Fold the file into a summary once it passes this many characters; 0 = never.
         self.summary_at_chars = summary_at_chars
         self.toolbox = toolbox
-        self.tool_mode = tool_mode
         self.max_tool_calls = max_tool_calls
         # One Kal'tsit, several front ends (terminal, Discord text, Discord voice):
         # turns take this lock so memory and the turn file never interleave.
@@ -58,8 +56,12 @@ class KaltsitAgent:
 
     @property
     def tools_on(self) -> bool:
-        """Whether the model gets tools this run (and so does its own recall)."""
-        return self.toolbox is not None and self.tool_mode != "off"
+        """Whether the model gets tools (and so does its own recall).
+
+        Always on when the engine can call tools; otherwise the agent falls back to
+        code-side keyword recall and offers none.
+        """
+        return self.toolbox is not None and self.brain.supports_tools
 
     def respond(self, user_text: str, *, source: str = "chat") -> str:
         """Generate a reply, recording the turn only if it succeeded.
@@ -100,7 +102,7 @@ class KaltsitAgent:
             return self.brain.generate(messages)
 
         assert self.toolbox is not None
-        tools = self.toolbox.schemas(self.tool_mode)
+        tools = self.toolbox.schemas()
         used = 0
         history = list(messages)
         while True:
@@ -158,8 +160,7 @@ class KaltsitAgent:
             parts.append(f"Earlier topic — {topic_hits[0]['title']}: {topic_hits[0]['summary']}")
 
         if self.toolbox is not None and self.tools_on:
-            hint = f"\n{self.prompts.get('tool_force')}" if self.tool_mode == "always" else ""
-            parts.append(self.prompts.get("tool_rules") + hint)
+            parts.append(self.prompts.get("tool_rules"))
             if self.toolbox.web is not None:
                 parts.append(self.prompts.get("web_rules"))
             if self.toolbox.call_control is not None:
@@ -226,25 +227,28 @@ def build_agent(config: Config, engine: str | None = None) -> KaltsitAgent:
     # Reload the recent tail so a restart continues the same conversation.
     for user, reply in store.tail(max_turns=config.memory.keep_turns):
         memory.add(user, reply)
+
+    brain = build_brain(config, engine)
+    if not brain.supports_tools:
+        log.warning(
+            "brain %s cannot call tools: no memory/web/call tools, code-side recall", brain.name
+        )
     web = None
     if config.web.enabled:
         from kaltsit.api.keenable import KeenableClient
 
         web = KeenableClient(config.web.api_key)
         log.info("web search: enabled (%s)", "keyed" if config.web.api_key else "keyless")
-        if config.brain.tools == "off":
-            log.warning("WEB_SEARCH=true but BRAIN_TOOLS=off — web tools will not be offered")
 
     topics, facts = TopicStore(config.memory_db), FactStore(config.memory_db)
     return KaltsitAgent(
-        build_brain(config, engine),
+        brain,
         memory,
         store=store,
         topics=topics,
         facts=facts,
         summary_at_chars=config.memory.summary_at_chars,
         toolbox=Toolbox(topics, facts, web),
-        tool_mode=config.brain.tools,
         max_tool_calls=config.brain.tool_calls,
         prompts=prompts,
     )
