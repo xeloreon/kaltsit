@@ -10,9 +10,12 @@ from kaltsit.api.types import Completion
 from kaltsit.brain.agent import KaltsitAgent
 from kaltsit.brain.compact import compact, summarize
 from kaltsit.brain.knowledge import FactStore
+from kaltsit.brain.prompts import packaged
 from kaltsit.brain.store import TurnStore
 from kaltsit.brain.topics import TopicStore
 from kaltsit.utils.errors import ProviderError
+
+SUMMARY = packaged("SUMMARY")
 
 
 class FakeBrain:
@@ -82,7 +85,7 @@ class TestSummarize(unittest.TestCase):
     def test_previous_summary_is_handed_to_the_model(self):
         brain = FakeBrain(["merged paragraph"])
         self.assertEqual(
-            summarize(brain, [("q", "a")], previous="we discussed kafka"),
+            summarize(brain, [("q", "a")], prompt=SUMMARY, previous="we discussed kafka"),
             "merged paragraph",
         )
         body = brain.calls[0][1]["content"]
@@ -91,7 +94,7 @@ class TestSummarize(unittest.TestCase):
 
     def test_first_summary_has_no_previous_block(self):
         brain = FakeBrain(["first paragraph"])
-        summarize(brain, [("q", "a")])
+        summarize(brain, [("q", "a")], prompt=SUMMARY)
         self.assertNotIn("Previous summary", brain.calls[0][1]["content"])
 
     def test_provider_error_returns_none(self):
@@ -99,10 +102,10 @@ class TestSummarize(unittest.TestCase):
             def generate(self, messages):
                 raise ProviderError("down")
 
-        self.assertIsNone(summarize(Boom(), [("q", "a")]))
+        self.assertIsNone(summarize(Boom(), [("q", "a")], prompt=SUMMARY))
 
     def test_empty_reply_returns_none(self):
-        self.assertIsNone(summarize(FakeBrain([""]), [("q", "a")]))
+        self.assertIsNone(summarize(FakeBrain([""]), [("q", "a")], prompt=SUMMARY))
 
 
 class TestCompaction(Temp):
@@ -110,7 +113,7 @@ class TestCompaction(Temp):
         self.seed(6)
         brain = FakeBrain(["They talked about Kafka consumers."])
 
-        result = compact(brain, self.store, keep_turns=2)
+        result = compact(brain, self.store, prompt=SUMMARY, keep_turns=2)
 
         self.assertEqual(result, {"turns": 4, "summary": "They talked about Kafka consumers."})
         self.assertEqual(self.store.summary(), "They talked about Kafka consumers.")
@@ -123,9 +126,9 @@ class TestCompaction(Temp):
     def test_second_compaction_merges_and_archives_the_old_summary(self):
         brain = FakeBrain(["v1", "v2"])
         self.seed(4)
-        compact(brain, self.store, keep_turns=1)
+        compact(brain, self.store, prompt=SUMMARY, keep_turns=1)
         self.seed(4)
-        compact(brain, self.store, keep_turns=2)
+        compact(brain, self.store, prompt=SUMMARY, keep_turns=2)
 
         self.assertEqual(self.store.summary(), "v2")
         self.assertIn("Previous summary:\nv1", brain.calls[1][1]["content"])
@@ -137,14 +140,18 @@ class TestCompaction(Temp):
     def test_failed_summary_leaves_the_file_alone(self):
         self.seed(6)
         brain = FakeBrain([""])
-        self.assertEqual(compact(brain, self.store, keep_turns=2), {"turns": 0, "summary": None})
+        self.assertEqual(
+            compact(brain, self.store, prompt=SUMMARY, keep_turns=2), {"turns": 0, "summary": None}
+        )
         self.assertEqual(len(self.store.load()), 6)
         self.assertFalse((self.dir / "memory-archive.jsonl").exists())
 
     def test_nothing_to_compact_when_turns_fit(self):
         self.seed(2)
         brain = FakeBrain()
-        self.assertEqual(compact(brain, self.store, keep_turns=4), {"turns": 0, "summary": None})
+        self.assertEqual(
+            compact(brain, self.store, prompt=SUMMARY, keep_turns=4), {"turns": 0, "summary": None}
+        )
         self.assertEqual(brain.calls, [])
         self.assertEqual(len(self.store.load()), 2)
 

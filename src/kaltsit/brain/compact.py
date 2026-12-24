@@ -12,7 +12,6 @@ import logging
 from collections.abc import Sequence
 
 from kaltsit.brain.base import Brain, Message
-from kaltsit.brain.prompts import SUMMARY
 from kaltsit.brain.store import TurnStore
 from kaltsit.utils.errors import ProviderError
 
@@ -23,8 +22,8 @@ def summarize(
     brain: Brain,
     turns: Sequence[tuple[str, str]],
     *,
+    prompt: str,
     previous: str | None = None,
-    prompt: str = SUMMARY,
 ) -> str | None:
     """One call: merge ``previous`` and ``turns`` into a paragraph.
 
@@ -53,8 +52,8 @@ def compact(
     brain: Brain,
     store: TurnStore,
     *,
+    prompt: str,
     keep_turns: int = 8,
-    prompt: str = SUMMARY,
 ) -> dict[str, object]:
     """Summarize all but the last ``keep_turns`` pairs, archive them, trim the file."""
     turns = store.load()

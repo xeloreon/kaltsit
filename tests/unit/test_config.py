@@ -106,13 +106,13 @@ class TestValidation(unittest.TestCase):
         self.assertEqual(make({}).files.root_paths(), [Path.home()])
         roots = make({"FILES_ROOTS": "~/a, /tmp/b"}).files.root_paths()
         self.assertEqual(roots, [Path.home() / "a", Path("/tmp/b")])
-        self.assertEqual(make({"FILES_ROOTS": "off"}).files.root_paths(), [])
+        self.assertEqual(make({"FILES_ROOTS": ""}).files.root_paths(), [Path.home()])
 
     def test_command_approval_is_checked(self):
         self.assertEqual(make({}).command.approval, "ask")
         self.assertEqual(make({"COMMAND_APPROVAL": "AUTO"}).command.approval, "auto")
         with self.assertRaises(ConfigError) as ctx:
-            make({"COMMAND_APPROVAL": "sometimes"})
+            make({"COMMAND_APPROVAL": "off"})  # the tool can no longer be switched off
         self.assertIn("COMMAND_APPROVAL", str(ctx.exception))
 
     def test_bad_int_rejected(self):

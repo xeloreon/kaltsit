@@ -9,7 +9,7 @@ from pathlib import Path
 
 from kaltsit.brain.agent import KaltsitAgent
 from kaltsit.brain.knowledge import FactStore
-from kaltsit.brain.prompts import WEB_RULES
+from kaltsit.brain.prompts import packaged
 from kaltsit.brain.toolbox import FETCH_CHARS, SCHEMAS, WEB_SCHEMAS, Toolbox
 from kaltsit.brain.topics import TopicStore
 from kaltsit.config import Config
@@ -101,17 +101,14 @@ class TestAgentWiring(unittest.TestCase):
             toolbox=Toolbox(TopicStore(db), FactStore(db)),
         )
 
-    def test_web_rules_appear_only_when_web_is_enabled(self):
-        self.assertIn(WEB_RULES, self.agent._system_for("hello"))
-        self.assertNotIn(WEB_RULES, self.plain._system_for("hello"))
+    def test_the_whole_tool_rules_file_goes_in_every_turn(self):
+        rules = packaged("TOOL_RULES")
+        self.assertIn(rules, self.agent._system_for("hello"))
+        self.assertIn(rules, self.plain._system_for("hello"))
 
-    def test_web_search_is_off_by_default_in_config(self):
-        config = Config.from_env({}, load_env_file=False)
-        self.assertFalse(config.web.enabled)
-
-    def test_web_search_can_be_switched_on(self):
-        config = Config.from_env({"WEB_SEARCH": "true"}, load_env_file=False)
-        self.assertTrue(config.web.enabled)
+    def test_web_search_has_no_switch(self):
+        config = Config.from_env({"WEB_SEARCH": "false"}, load_env_file=False)
+        self.assertFalse(hasattr(config.web, "enabled"))
 
 
 if __name__ == "__main__":

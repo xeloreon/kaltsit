@@ -23,7 +23,6 @@ from kaltsit.api.opencode import OpenCodeClient
 from kaltsit.api.openrouter import OpenRouterClient
 from kaltsit.api.types import Completion
 from kaltsit.brain.base import Brain, Message, split_system
-from kaltsit.brain.prompts import FALLBACK_SYSTEM
 from kaltsit.config import BRAIN_ENGINES, BrainConfig, Config
 from kaltsit.utils.errors import ConfigError
 
@@ -93,7 +92,7 @@ class ClaudeBrain:
         system, conversation = split_system(messages)
         return self._client.complete(
             conversation,
-            system=system or FALLBACK_SYSTEM,
+            system=system,
             model=self._model,
             max_tokens=self._max_tokens,
         ).text

@@ -1,0 +1,1 @@
+The messages above are your previous conversation with the user. Use them to stay consistent and to refer back to things the user said before. If there are no previous messages, this is the start of the conversation.

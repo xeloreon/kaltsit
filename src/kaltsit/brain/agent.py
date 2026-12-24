@@ -14,7 +14,7 @@ from kaltsit.brain.compact import compact
 from kaltsit.brain.files import FileReader
 from kaltsit.brain.knowledge import FactStore
 from kaltsit.brain.memory import ConversationMemory
-from kaltsit.brain.prompts import SOURCE_PROMPTS, PromptSet
+from kaltsit.brain.prompts import PromptSet
 from kaltsit.brain.providers import build_brain
 from kaltsit.brain.shell import ShellRunner
 from kaltsit.brain.store import TurnStore
@@ -24,6 +24,9 @@ from kaltsit.config import Config
 from kaltsit.utils.errors import ProviderError
 
 log = logging.getLogger(__name__)
+
+#: Which reply-style prompt a turn gets, by where it came from.
+STYLE_PROMPTS: dict[str, str] = {"voice": "VOICE_RESPONSE", "chat": "CHAT_RESPONSE"}
 
 
 class KaltsitAgent:
@@ -44,7 +47,10 @@ class KaltsitAgent:
         # empty (but configured) memory is falsy.
         self.memory = memory if memory is not None else ConversationMemory()
         self.prompts = prompts if prompts is not None else PromptSet()
-        self.system_prompt = f"{self.prompts.get('persona')}\n\n{self.prompts.get('memory_note')}"
+        self.system_prompt = self.prompts.get("PERSONA")
+        if self.prompts.get("MEMORY"):
+            heading = self.prompts.get("MEMORY_HEADING")
+            self.system_prompt += f"\n\n{heading}\n{self.prompts.get('MEMORY')}"
         self.store = store
         self.topics = topics
         self.facts = facts
@@ -79,11 +85,12 @@ class KaltsitAgent:
         text = (user_text or "").strip()
         if not text:
             raise ProviderError("cannot respond to empty input")
-        if source not in SOURCE_PROMPTS:
-            raise ProviderError(f"unknown source {source!r}; known: {sorted(SOURCE_PROMPTS)}")
+        if source not in STYLE_PROMPTS:
+            raise ProviderError(f"unknown source {source!r}; known: {sorted(STYLE_PROMPTS)}")
 
         messages: list[Message] = [{"role": "system", "content": self._system_for(text, source)}]
         messages.extend(self.memory.messages())
+        messages.append({"role": "system", "content": self.prompts.get("HISTORY_NOTE")})
         messages.append({"role": "user", "content": text})
 
         # Log the user turn first: a failed generation is still part of the dialogue.
@@ -145,7 +152,7 @@ class KaltsitAgent:
         With tools on, the model searches for itself — injecting keyword hits on top
         of that only dilutes the prompt and makes "why did it miss?" unanswerable.
         """
-        parts = [self.system_prompt, self.prompts.get(SOURCE_PROMPTS[source])]
+        parts = [self.system_prompt, self.prompts.get(STYLE_PROMPTS[source])]
         summary = self._summary()
         if summary:
             parts.append(f"Earlier in this conversation:\n{summary}")
@@ -162,15 +169,7 @@ class KaltsitAgent:
             parts.append(f"Earlier topic — {topic_hits[0]['title']}: {topic_hits[0]['summary']}")
 
         if self.toolbox is not None and self.tools_on:
-            parts.append(self.prompts.get("tool_rules"))
-            if self.toolbox.web is not None:
-                parts.append(self.prompts.get("web_rules"))
-            if self.toolbox.call_control is not None:
-                parts.append(self.prompts.get("call_rules"))
-            if self.toolbox.files is not None:
-                parts.append(self.prompts.get("files_rules"))
-            if self.toolbox.shell is not None:
-                parts.append(self.prompts.get("shell_rules"))
+            parts.append(self.prompts.get("TOOL_RULES"))
 
         # The query is the raw user turn, so this line answers "why did it miss?".
         log.info(
@@ -206,7 +205,7 @@ class KaltsitAgent:
             self.brain,
             self.store,
             keep_turns=max(2, self.memory.max_turns),
-            prompt=self.prompts.get("summary"),
+            prompt=self.prompts.get("SUMMARY"),
         )
 
     def _record(self, role: str, text: str) -> None:
@@ -217,14 +216,8 @@ class KaltsitAgent:
 def build_agent(config: Config, engine: str | None = None) -> KaltsitAgent:
     """One Kal'tsit from config: brain, prompts, memory, stores and tools."""
     prompts = PromptSet(config.brain.config_dir)
-    from_disk = sorted(name for name, src in prompts.sources.items() if src != "built-in")
-    log.info(
-        "prompts: %d from %s, %d built-in %s",
-        len(from_disk),
-        config.brain.config_dir,
-        len(prompts.texts) - len(from_disk),
-        from_disk or "",
-    )
+    for name, source in prompts.sources.items():
+        log.info("prompt %s: %s", name, source)
 
     memory = ConversationMemory(
         max_turns=config.memory.keep_turns,
@@ -239,22 +232,14 @@ def build_agent(config: Config, engine: str | None = None) -> KaltsitAgent:
         log.warning(
             "brain %s cannot call tools: no memory/web/call tools, code-side recall", brain.name
         )
-    web = None
-    if config.web.enabled:
-        from kaltsit.api.keenable import KeenableClient
+    from kaltsit.api.keenable import KeenableClient
 
-        web = KeenableClient(config.web.api_key)
-        log.info("web search: enabled (%s)", "keyed" if config.web.api_key else "keyless")
-
-    shell = None
-    if config.command.approval != "off":
-        shell = ShellRunner(config.command.approval, config.command.timeout)
-        log.info("shell commands: %s", config.command.approval)
-
-    roots = config.files.root_paths()
-    files = FileReader(roots) if roots else None
-    if files is not None:
-        log.info("file tools: %s", ", ".join(str(r) for r in files.roots))
+    web = KeenableClient(config.web.api_key)
+    log.info("web search: %s", "keyed" if config.web.api_key else "keyless")
+    shell = ShellRunner(config.command.approval, config.command.timeout)
+    log.info("shell commands: %s", config.command.approval)
+    files = FileReader(config.files.root_paths())
+    log.info("file tools: %s", ", ".join(str(r) for r in files.roots))
 
     topics, facts = TopicStore(config.memory_db), FactStore(config.memory_db)
     return KaltsitAgent(

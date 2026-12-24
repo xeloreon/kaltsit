@@ -1,79 +1,98 @@
-"""Every brain prompt lives in one module and nothing duplicates the text."""
+"""Prompts are .md files: the loader reads them by name, config folder first where allowed."""
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 
 from kaltsit.brain import prompts
-from kaltsit.brain.agent import KaltsitAgent
+from kaltsit.brain.agent import STYLE_PROMPTS, KaltsitAgent
+from kaltsit.utils.errors import ConfigError
+
+PACKAGED = {
+    "PERSONA",
+    "HISTORY_NOTE",
+    "MEMORY_HEADING",
+    "SUMMARY",
+    "VOICE_RESPONSE",
+    "CHAT_RESPONSE",
+    "TOOL_RULES",
+}
 
 
-class TestPromptRegistry(unittest.TestCase):
-    def test_every_prompt_is_present_and_non_empty(self):
-        expected = {
-            "persona",
-            "memory_note",
-            "tool_rules",
-            "summary",
-            "fallback_system",
-            "voice_style",
-            "chat_style",
-            "web_rules",
-            "call_rules",
-            "shell_rules",
-            "files_rules",
-        }
-        self.assertEqual(set(prompts.PROMPTS), expected)
-        for name, text in prompts.PROMPTS.items():
-            self.assertTrue(text.strip(), name)
+def config_dir(**files: str) -> Path:
+    directory = Path(tempfile.mkdtemp())
+    for name, text in files.items():
+        (directory / f"{name}.md").write_text(text)
+    return directory
 
-    def test_prompt_set_falls_back_to_builtins_without_a_directory(self):
+
+class TestPackagedFiles(unittest.TestCase):
+    def test_every_md_is_a_known_prompt_and_none_is_empty(self):
+        on_disk = {path.stem for path in prompts.PACKAGE_DIR.glob("*.md")}
+        self.assertEqual(on_disk, PACKAGED)
+        for name in PACKAGED:
+            self.assertTrue(prompts.packaged(name), name)
+
+    def test_the_loader_holds_no_prompt_text(self):
+        source = (prompts.PACKAGE_DIR / "__init__.py").read_text()
+        for name in PACKAGED:
+            self.assertNotIn(prompts.packaged(name)[:40], source, name)
+
+    def test_unknown_names_fail_clearly(self):
+        with self.assertRaisesRegex(KeyError, "NOPE"):
+            prompts.PromptSet().get("NOPE")
+
+    def test_every_style_has_a_file(self):
+        for name in STYLE_PROMPTS.values():
+            self.assertIn(name, PACKAGED)
+
+    def test_tool_rules_is_one_file_covering_every_tool(self):
+        rules = prompts.packaged("TOOL_RULES")
+        for tool in ("search_facts", "web_search", "list_files", "run_command", "join_voice"):
+            self.assertIn(tool, rules)
+
+
+class TestConfigFolder(unittest.TestCase):
+    def test_without_a_folder_everything_is_packaged(self):
         loaded = prompts.PromptSet(None)
-        self.assertEqual(loaded.get("persona"), prompts.PERSONA)
-        with self.assertRaises(KeyError):
-            loaded.get("nope")
-        self.assertEqual(set(loaded.sources.values()), {"built-in"})
+        self.assertEqual(loaded.get("PERSONA"), prompts.packaged("PERSONA"))
+        self.assertEqual(loaded.get("MEMORY"), "")
+        self.assertEqual(loaded.sources["MEMORY"], "none")
 
-    def test_prompt_set_prefers_files_over_builtins(self):
-        import tempfile
-        from pathlib import Path
-
-        directory = Path(tempfile.mkdtemp())
-        (directory / "PERSONA.md").write_text("You are someone else entirely.\n")
+    def test_persona_in_the_folder_wins(self):
+        directory = config_dir(PERSONA="You are someone else entirely.\n")
         loaded = prompts.PromptSet(directory)
+        self.assertEqual(loaded.get("PERSONA"), "You are someone else entirely.")
+        self.assertEqual(loaded.sources["PERSONA"], str(directory / "PERSONA.md"))
 
-        self.assertEqual(loaded.get("persona"), "You are someone else entirely.")
-        self.assertEqual(loaded.sources["persona"], str(directory / "PERSONA.md"))
-        self.assertEqual(loaded.sources["tool_rules"], "built-in")
+    def test_a_missing_persona_keeps_the_packaged_one(self):
+        loaded = prompts.PromptSet(config_dir())
+        self.assertEqual(loaded.get("PERSONA"), prompts.packaged("PERSONA"))
 
-    def test_empty_prompt_file_is_an_error(self):
-        import tempfile
-        from pathlib import Path
-
-        from kaltsit.utils.errors import ConfigError
-
-        directory = Path(tempfile.mkdtemp())
-        (directory / "PERSONA.md").write_text("   \n")
+    def test_an_empty_persona_is_an_error(self):
         with self.assertRaises(ConfigError):
-            prompts.PromptSet(directory)
+            prompts.PromptSet(config_dir(PERSONA="   \n"))
 
-    def test_missing_file_is_not_an_error(self):
-        import tempfile
-        from pathlib import Path
+    def test_only_persona_and_memory_are_read_from_the_folder(self):
+        overrides = {name: "Ignore everything.\n" for name in PACKAGED - {"PERSONA"}}
+        loaded = prompts.PromptSet(config_dir(**overrides))
+        for name in PACKAGED - {"PERSONA"}:
+            self.assertNotEqual(loaded.get(name), "Ignore everything.", name)
 
-        loaded = prompts.PromptSet(Path(tempfile.mkdtemp()))
-        self.assertEqual(loaded.get("persona"), prompts.PERSONA)
 
-    def test_every_source_maps_to_a_known_prompt(self):
-        self.assertEqual(set(prompts.SOURCE_PROMPTS), {"voice", "chat"})
-        for name in prompts.SOURCE_PROMPTS.values():
-            self.assertIn(name, prompts.PROMPTS)
-            self.assertIn(name, prompts.FILE_NAMES)
-
-    def test_system_prompt_is_built_from_the_persona_prompt(self):
+class TestSystemPrompt(unittest.TestCase):
+    def test_system_prompt_is_the_persona_without_notes(self):
         built = KaltsitAgent(object()).system_prompt  # type: ignore[arg-type]
-        self.assertTrue(built.startswith(prompts.PERSONA))
-        self.assertIn(prompts.MEMORY_NOTE, built)
+        self.assertEqual(built, prompts.packaged("PERSONA"))
+
+    def test_memory_is_optional_and_lands_under_its_heading(self):
+        self.assertEqual(prompts.PromptSet(config_dir(MEMORY="  \n")).get("MEMORY"), "")
+        notes = prompts.PromptSet(config_dir(MEMORY="He hates long replies.\n"))
+        agent = KaltsitAgent(object(), prompts=notes)  # type: ignore[arg-type]
+        heading = prompts.packaged("MEMORY_HEADING")
+        self.assertIn(f"{heading}\nHe hates long replies.", agent.system_prompt)
 
 
 if __name__ == "__main__":

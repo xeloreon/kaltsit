@@ -15,6 +15,7 @@ run:
 
 build:
 	$(PYTHON) -m PyInstaller --name kaltsit --onefile --paths src \
+		--add-data $(CURDIR)/src/kaltsit/brain/prompts/*.md:kaltsit/brain/prompts \
 		--specpath build --workpath build --distpath dist src/kaltsit/__main__.py
 
 # No mic, network or API keys needed.

@@ -38,7 +38,7 @@ BRAIN_ENGINES = ("gemma", "claude", "openrouter", "opencode")
 #: How hard the model thinks before answering; ``default`` sends nothing and leaves
 #: it to the model, ``none`` turns thinking off where the model allows it.
 BRAIN_REASONING_LEVELS = ("default", "none", "minimal", "low", "medium", "high", "xhigh", "max")
-COMMAND_APPROVALS = ("ask", "auto", "off")
+COMMAND_APPROVALS = ("ask", "auto")
 #: Speech engines live in ``kaltsit.stt.ENGINES`` / ``kaltsit.tts.ENGINES`` and
 #: must be listed here too.
 STT_ENGINES = ("elevenlabs",)
@@ -103,7 +103,6 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("brain", "reasoning", "BRAIN_REASONING", "default", "str"),
     Setting("brain", "timeout", "BRAIN_TIMEOUT", 60.0, "float"),
     # -- web search --------------------------------------------------------
-    Setting("web", "enabled", "WEB_SEARCH", False, "bool"),
     Setting("web", "api_key", "KEENABLE_API_KEY", "", "str", secret=True),
     # -- files -------------------------------------------------------------
     Setting("files", "roots", "FILES_ROOTS", "~", "str"),
@@ -182,28 +181,26 @@ class MemoryConfig:
 
 @dataclass(frozen=True)
 class WebConfig:
-    """Web search is opt-in: keyless works, a key raises the limits."""
+    """Web search: keyless works, a key raises the limits."""
 
-    enabled: bool = False
     api_key: str = ""
 
 
 @dataclass(frozen=True)
 class FilesConfig:
-    """Folders the read-only file tools may look into; ``off`` turns them off."""
+    """Folders the read-only file tools may look into."""
 
     roots: str = "~"
 
     def root_paths(self) -> list[Path]:
-        """Comma-separated folders, ``~`` expanded."""
-        if self.roots.strip().lower() == "off":
-            return []
-        return [Path(part.strip()).expanduser() for part in self.roots.split(",") if part.strip()]
+        """Comma-separated folders, ``~`` expanded; empty means the home folder."""
+        paths = [Path(part.strip()).expanduser() for part in self.roots.split(",") if part.strip()]
+        return paths or [Path.home()]
 
 
 @dataclass(frozen=True)
 class CommandConfig:
-    """Shell commands: ``ask`` waits for a yes, ``auto`` just runs, ``off`` hides the tool.
+    """Shell commands: ``ask`` waits for a yes, ``auto`` just runs.
 
     ``approver_id`` is the one Discord user whose typed yes counts.
     """

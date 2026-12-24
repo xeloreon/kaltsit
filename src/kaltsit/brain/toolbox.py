@@ -145,14 +145,13 @@ def _topic_id(args: dict[str, Any]) -> int | None:
 
 
 class Toolbox:
-    """Executes tool calls against the two stores, plus the web and the voice call
-    when those are attached.
+    """Executes tool calls against the two stores, the web, files, the shell and the
+    voice call. ``build_agent`` always attaches web, files and shell; a tool group
+    whose backend is not attached is simply not offered.
 
     ``call_control`` is the voice-call controller (``join() -> str``,
     ``leave() -> str``); only the Discord bot attaches one, so other front ends never
-    see those tools. ``shell`` is a :class:`~kaltsit.brain.shell.ShellRunner`, absent
-    when ``COMMAND_APPROVAL=off``; ``files`` is a :class:`~kaltsit.brain.files.FileReader`,
-    absent when ``FILES_ROOTS=off``.
+    see those tools.
     """
 
     def __init__(

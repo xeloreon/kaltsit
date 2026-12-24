@@ -108,7 +108,7 @@ class TestAgent(unittest.TestCase):
         messages = brain.calls[0]
         self.assertEqual(messages[0]["role"], "system")
         # The persona text is editable, so assert it *is* the persona, not its wording.
-        self.assertTrue(messages[0]["content"].startswith(prompts.PERSONA))
+        self.assertTrue(messages[0]["content"].startswith(prompts.packaged("PERSONA")))
         self.assertEqual(messages[-1], {"role": "user", "content": "hello"})
 
     def test_voice_turns_get_the_spoken_style_prompt(self):
@@ -116,15 +116,15 @@ class TestAgent(unittest.TestCase):
         agent = KaltsitAgent(brain)
         agent.respond("hi", source="voice")
         system = brain.calls[0][0]["content"]
-        self.assertIn(prompts.VOICE_STYLE, system)
-        self.assertNotIn(prompts.CHAT_STYLE, system)
+        self.assertIn(prompts.packaged("VOICE_RESPONSE"), system)
+        self.assertNotIn(prompts.packaged("CHAT_RESPONSE"), system)
 
     def test_chat_is_the_default_and_unknown_sources_are_rejected(self):
         brain = FakeBrain(["ok"])
         agent = KaltsitAgent(brain)
         agent.respond("hi")
-        self.assertIn(prompts.CHAT_STYLE, brain.calls[0][0]["content"])
-        self.assertNotIn(prompts.VOICE_STYLE, brain.calls[0][0]["content"])
+        self.assertIn(prompts.packaged("CHAT_RESPONSE"), brain.calls[0][0]["content"])
+        self.assertNotIn(prompts.packaged("VOICE_RESPONSE"), brain.calls[0][0]["content"])
         with self.assertRaises(ProviderError):
             agent.respond("hi", source="phone")
 
@@ -135,10 +135,18 @@ class TestAgent(unittest.TestCase):
         agent.respond("q2")
 
         second = brain.calls[1]
-        self.assertEqual([m["role"] for m in second], ["system", "user", "assistant", "user"])
-        self.assertEqual(second[1]["content"], "q1")
-        self.assertEqual(second[2]["content"], "first reply")
-        self.assertEqual(second[3]["content"], "q2")
+        self.assertEqual(
+            [(m["role"], m["content"]) for m in second[1:]],
+            [
+                ("user", "q1"),
+                ("assistant", "first reply"),
+                (
+                    "system",
+                    prompts.packaged("HISTORY_NOTE"),
+                ),  # right after the history it describes
+                ("user", "q2"),
+            ],
+        )
 
     def test_input_is_stripped(self):
         brain = FakeBrain()

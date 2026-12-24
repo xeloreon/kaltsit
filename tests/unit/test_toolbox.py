@@ -299,7 +299,7 @@ class TestToolLoop(Stores):
         brain = ToolBrain([Completion(text="ok")])
         system = self.agent(brain)._system_for("hi")
         self.assertIn("Memory tools are available", system)
-        self.assertTrue(system.startswith(prompts.PERSONA))
+        self.assertTrue(system.startswith(prompts.packaged("PERSONA")))
 
 
 if __name__ == "__main__":

@@ -69,24 +69,25 @@ a provider without touching any audio.
 ## Tools
 
 The model gets tools whenever its engine can call them (`opencode` and `gemma`
-today): memory (search/read/save facts and topics), web search when enabled, the
-Discord call (join/leave), read-only file tools, and shell commands. `claude` and `openrouter` cannot call tools yet, so
-they get none and fall back to code-side keyword recall (a warning is logged at
-startup). `BRAIN_TOOL_CALLS` caps tool calls per turn.
+today): memory (search/read/save facts and topics), web search, read-only file
+tools, shell commands, and on Discord the voice call (join/leave). None of them can
+be switched off. `claude` and `openrouter` cannot call tools yet, so they get none
+and fall back to code-side keyword recall (a warning is logged at startup).
+`BRAIN_TOOL_CALLS` caps tool calls per turn, and every turn with tools gets the
+whole `TOOL_RULES.md`.
 
 ### Web search
 
-Opt-in via `WEB_SEARCH=true`. It adds `web_search(query)` and
-`web_fetch(url, prompt)`, backed by [Keenable](https://keenable.ai). Keyless works;
+`web_search(query)` and `web_fetch(url, prompt)`, backed by
+[Keenable](https://keenable.ai). Keyless works;
 put a free `KEENABLE_API_KEY` in `.env` for your own rate limit (100k
 requests/month) and a larger fetch batch.
 
 ### Files
 
 `list_files(path)`, `read_file(path, start_line)` and `search_files(query, path)`
-read without asking, inside `FILES_ROOTS` (comma-separated, default `~`; `off`
-removes them). Paths are resolved first, so a symlink cannot lead outside, and
-hidden files and folders (`.ssh`, `.env`, `.config`, …) and key files (`*.pem`,
+read without asking, inside `FILES_ROOTS` (comma-separated, default `~`). Paths
+are resolved first, so a symlink cannot lead outside, and hidden files and folders (`.ssh`, `.env`, `.config`, …) and key files (`*.pem`,
 `id_rsa`, …) are refused everywhere. Reads come in ~6000-character pages; a search
 stops at 30 hits or 10 s and skips binaries, files over 1 MB and `node_modules`.
 
@@ -102,7 +103,6 @@ exit status and output (killed after `COMMAND_TIMEOUT` seconds, output clipped).
   else asks the approver in a DM), voice turns and `/call` ask in a DM. No answer
   within 60 s is a no; with no one to ask (no bot, no approver id) it is refused.
 - `auto`: runs without asking. Anyone she answers can then run anything as you.
-- `off`: the tool is not offered.
 
 ## Discord
 
@@ -162,7 +162,7 @@ The most-touched keys:
 | `brain.base_url` | empty | env `BRAIN_BASE_URL`; blank uses the engine's default (gemma ngrok tunnel, OpenCode Zen) |
 | `brain.max_tokens` / `brain.timeout` | `1024` / `60.0` | env `BRAIN_MAX_TOKENS`, `BRAIN_TIMEOUT` |
 | `brain.reasoning` | `default` | env `BRAIN_REASONING`; thinking effort, `none` … `max`; `default` sends nothing |
-| `brain.config_dir` | `config` | env `KALTSIT_CONFIG_DIR`; folder of prompt overrides (`PERSONA.md`, `VOICE.md`, `CHAT.md`, `FILES.md`, `SHELL.md`, …), usually outside the repo; a missing file keeps the built-in |
+| `brain.config_dir` | `config` | env `KALTSIT_CONFIG_DIR`; folder for `PERSONA.md` (who she is; a missing file keeps the packaged one) and `MEMORY.md` (your standing notes for her; optional, nothing packaged), usually outside the repo. Every other prompt (reply styles, summary, tool rules) is a packaged `.md` in `brain/prompts/` and not configurable |
 | `brain.tool_calls` | `3` | env `BRAIN_TOOL_CALLS`; hard cap on tool calls per turn |
 | `brain.api_key` | env only | `BRAIN_API_KEY`; secret |
 | `stt.engine` / `tts.engine` | `elevenlabs` | env `STT_ENGINE`, `TTS_ENGINE`; picks the registered adapter |
@@ -173,10 +173,9 @@ The most-touched keys:
 | `stt.api_key` / `tts.api_key` | env only | `STT_API_KEY`, `TTS_API_KEY`; engine-agnostic |
 | `audio.silence_threshold` | `0.009` | env `SILENCE_THRESHOLD`, RMS gate |
 | `audio.input_device` / `audio.output_device` | empty | env `AUDIO_INPUT_DEVICE`, `AUDIO_OUTPUT_DEVICE`; ALSA `hw:` name or index, empty = system default |
-| `web.enabled` | `false` | env `WEB_SEARCH`; adds `web_search`/`web_fetch` to the model's tools |
 | `web.api_key` | `""` | env `KEENABLE_API_KEY` (secret); optional, a key raises the limits |
-| `files.roots` | `~` | env `FILES_ROOTS`; comma-separated folders the file tools may read, `off` to remove them |
-| `command.approval` | `ask` | env `COMMAND_APPROVAL`; `ask`, `auto` or `off` for `run_command` |
+| `files.roots` | `~` | env `FILES_ROOTS`; comma-separated folders the file tools may read |
+| `command.approval` | `ask` | env `COMMAND_APPROVAL`; `ask` or `auto` for `run_command` |
 | `command.timeout` | `60.0` | env `COMMAND_TIMEOUT`; seconds before a command is killed |
 | `command.approver_id` | `0` | env `COMMAND_APPROVER_ID`; the Discord user whose typed yes approves a command |
 | `discord.channel_id` | `0` | env `DISCORD_CHANNEL_ID`; guild channel to answer in, `0` = DMs only |
@@ -207,7 +206,8 @@ src/kaltsit/
 ├── local_gateway/      this machine's mic + speakers: pipeline (the /call loop:
 │                       mic → STT → brain → TTS → speakers), vad (pure state
 │                       machine), capture, playback, devices
-├── brain/              agent (+ build_agent), providers, prompts, toolbox,
+├── brain/              agent (+ build_agent), providers, prompts/ (one .md per
+│                       prompt + loader), toolbox,
 │                       files (list/read/search), shell (run_command), memory,
 │                       store (turn log), compact (summary), topics, knowledge
 │                       (facts), fts
