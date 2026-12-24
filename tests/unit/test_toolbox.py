@@ -167,6 +167,63 @@ class TestCallTools(Stores):
         self.assertEqual(fake.calls, ["join", "leave"])
 
 
+class FakeShell:
+    def __init__(self):
+        self.commands: list[str] = []
+
+    def run(self, command):
+        self.commands.append(command)
+        return "exit 0"
+
+
+class TestShellTool(TestCallTools):
+    def test_run_command_only_when_a_shell_is_attached(self):
+        self.assertNotIn("run_command", self.names(self.box.schemas()))
+        self.assertIn("unknown tool", self.box.call("run_command", '{"command": "ls"}'))
+        self.box.shell = FakeShell()
+        self.assertIn("run_command", self.names(self.box.schemas()))
+
+    def test_run_command_hands_the_command_to_the_shell(self):
+        self.box.shell = fake = FakeShell()
+        self.assertEqual(self.box.call("run_command", '{"command": "ls ~"}'), "exit 0")
+        self.assertEqual(fake.commands, ["ls ~"])
+
+
+class FakeFiles:
+    def __init__(self):
+        self.calls: list[tuple] = []
+
+    def list(self, path):
+        self.calls.append(("list", path))
+        return "listing"
+
+    def read(self, path, start_line):
+        self.calls.append(("read", path, start_line))
+        return "text"
+
+    def search(self, query, path):
+        self.calls.append(("search", query, path))
+        return "hits"
+
+
+class TestFileTools(TestCallTools):
+    def test_file_tools_only_when_a_reader_is_attached(self):
+        self.assertNotIn("read_file", self.names(self.box.schemas()))
+        self.box.files = FakeFiles()
+        names = self.names(self.box.schemas())
+        self.assertLessEqual({"list_files", "read_file", "search_files"}, names)
+
+    def test_file_tools_pass_their_arguments(self):
+        self.box.files = fake = FakeFiles()
+        self.box.call("list_files", "{}")
+        self.box.call("read_file", '{"path": "a.md", "start_line": "40"}')
+        self.box.call("search_files", '{"query": "voice", "path": "notes"}')
+        self.assertEqual(
+            fake.calls, [("list", ""), ("read", "a.md", 40), ("search", "voice", "notes")]
+        )
+        self.assertIn("integer", self.box.call("read_file", '{"path": "a", "start_line": "x"}'))
+
+
 class TestToolLoop(Stores):
     def agent(self, brain, max_calls=3):
         return KaltsitAgent(

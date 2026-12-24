@@ -15,7 +15,9 @@ import time
 from typing import Any
 
 from kaltsit.brain.agent import build_agent
+from kaltsit.brain.shell import with_approver
 from kaltsit.config import Config
+from kaltsit.discord_gateway.approval import ApprovalDesk
 from kaltsit.discord_gateway.bridge import ChatBridge
 from kaltsit.discord_gateway.listen import DiscordListener, make_sink
 from kaltsit.discord_gateway.pcm import DISCORD_RATE
@@ -42,10 +44,18 @@ def build_client(config: Config, agent: Any = None):
     intents.message_content = True
     client = discord.Client(intents=intents)
     call = VoiceCall.attach(config, client, agent)
+    desk = ApprovalDesk(client, config.command.approver_id)
+    shell = getattr(agent.toolbox, "shell", None)
+    if shell is not None:
+        # Turns with no approver of their own (voice, /call) ask in a DM.
+        shell.remote_approver = desk.approver(None)
+        if config.command.approval == "ask" and not config.command.approver_id:
+            log.warning("COMMAND_APPROVER_ID is not set: commands asked on Discord are refused")
 
     @client.event
     async def on_ready() -> None:
         log.info("Discord: logged in as %s", client.user)
+        desk.loop = asyncio.get_running_loop()
         if call is not None and call.control.loop is None:
             # on_ready also fires on gateway reconnects: start the poller once.
             call.control.loop = asyncio.get_running_loop()
@@ -53,6 +63,8 @@ def build_client(config: Config, agent: Any = None):
 
     @client.event
     async def on_message(message) -> None:
+        if desk.offer(message.author.id, message.channel.id, message.content):
+            return  # an answer to "run this command?", not a new turn
         if not bridge.accepts(
             author_id=message.author.id,
             is_bot=message.author.bot,
@@ -66,7 +78,12 @@ def build_client(config: Config, agent: Any = None):
         try:
             # The brain call blocks; keep the event loop free for heartbeats.
             async with message.channel.typing():
-                chunks = await asyncio.to_thread(bridge.reply, message.content)
+                where = desk.channel_for(
+                    message.channel, is_dm=message.guild is None, author_id=message.author.id
+                )
+                chunks = await asyncio.to_thread(
+                    with_approver, desk.approver(where), bridge.reply, message.content
+                )
         except KaltsitError as exc:
             await message.channel.send(f"error: {exc}")
             return

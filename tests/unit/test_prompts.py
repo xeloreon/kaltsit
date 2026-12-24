@@ -20,6 +20,8 @@ class TestPromptRegistry(unittest.TestCase):
             "chat_style",
             "web_rules",
             "call_rules",
+            "shell_rules",
+            "files_rules",
         }
         self.assertEqual(set(prompts.PROMPTS), expected)
         for name, text in prompts.PROMPTS.items():

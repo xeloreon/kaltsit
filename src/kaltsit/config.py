@@ -38,6 +38,7 @@ BRAIN_ENGINES = ("gemma", "claude", "openrouter", "opencode")
 #: How hard the model thinks before answering; ``default`` sends nothing and leaves
 #: it to the model, ``none`` turns thinking off where the model allows it.
 BRAIN_REASONING_LEVELS = ("default", "none", "minimal", "low", "medium", "high", "xhigh", "max")
+COMMAND_APPROVALS = ("ask", "auto", "off")
 #: Speech engines live in ``kaltsit.stt.ENGINES`` / ``kaltsit.tts.ENGINES`` and
 #: must be listed here too.
 STT_ENGINES = ("elevenlabs",)
@@ -104,6 +105,12 @@ SETTINGS: tuple[Setting, ...] = (
     # -- web search --------------------------------------------------------
     Setting("web", "enabled", "WEB_SEARCH", False, "bool"),
     Setting("web", "api_key", "KEENABLE_API_KEY", "", "str", secret=True),
+    # -- files -------------------------------------------------------------
+    Setting("files", "roots", "FILES_ROOTS", "~", "str"),
+    # -- shell commands ----------------------------------------------------
+    Setting("command", "approval", "COMMAND_APPROVAL", "ask", "str"),
+    Setting("command", "timeout", "COMMAND_TIMEOUT", 60.0, "float"),
+    Setting("command", "approver_id", "COMMAND_APPROVER_ID", 0, "int"),
     # -- discord -----------------------------------------------------------
     Setting("discord", "channel_id", "DISCORD_CHANNEL_ID", 0, "int"),
     Setting("discord", "allowed_users", "DISCORD_ALLOWED_USERS", "", "str"),
@@ -117,7 +124,7 @@ SETTINGS: tuple[Setting, ...] = (
 )
 
 #: Sections that map to a dataclass. ``general`` maps to Config fields.
-DATA_SECTIONS = ("audio", "stt", "tts", "memory", "brain", "discord", "web")
+DATA_SECTIONS = ("audio", "stt", "tts", "memory", "brain", "discord", "web", "files", "command")
 SECTIONS = (*DATA_SECTIONS, "general")
 
 
@@ -182,6 +189,31 @@ class WebConfig:
 
 
 @dataclass(frozen=True)
+class FilesConfig:
+    """Folders the read-only file tools may look into; ``off`` turns them off."""
+
+    roots: str = "~"
+
+    def root_paths(self) -> list[Path]:
+        """Comma-separated folders, ``~`` expanded."""
+        if self.roots.strip().lower() == "off":
+            return []
+        return [Path(part.strip()).expanduser() for part in self.roots.split(",") if part.strip()]
+
+
+@dataclass(frozen=True)
+class CommandConfig:
+    """Shell commands: ``ask`` waits for a yes, ``auto`` just runs, ``off`` hides the tool.
+
+    ``approver_id`` is the one Discord user whose typed yes counts.
+    """
+
+    approval: str = "ask"
+    timeout: float = 60.0
+    approver_id: int = 0
+
+
+@dataclass(frozen=True)
 class DiscordConfig:
     """Where the bot listens and who it answers."""
 
@@ -229,6 +261,8 @@ class Config:
     brain: BrainConfig
     discord: DiscordConfig
     web: WebConfig
+    files: FilesConfig
+    command: CommandConfig
     log_level: str
     data_dir: Path
 
@@ -269,6 +303,7 @@ class Config:
         _choice(resolved, "brain", "reasoning", BRAIN_REASONING_LEVELS, "BRAIN_REASONING")
         _choice(resolved, "stt", "engine", STT_ENGINES, "STT_ENGINE")
         _choice(resolved, "tts", "engine", TTS_ENGINES, "TTS_ENGINE")
+        _choice(resolved, "command", "approval", COMMAND_APPROVALS, "COMMAND_APPROVAL")
 
         return cls(
             audio=AudioConfig(**_section(resolved, "audio")),
@@ -278,6 +313,8 @@ class Config:
             brain=BrainConfig(**_section(resolved, "brain")),
             discord=DiscordConfig(**_section(resolved, "discord")),
             web=WebConfig(**_section(resolved, "web")),
+            files=FilesConfig(**_section(resolved, "files")),
+            command=CommandConfig(**_section(resolved, "command")),
             log_level=str(resolved[("general", "log_level")]),
             data_dir=resolved[("general", "data_dir")],
         )

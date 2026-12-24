@@ -11,6 +11,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from kaltsit.brain.shell import with_approver
 from kaltsit.utils.errors import KaltsitError
 
 log = logging.getLogger(__name__)
@@ -88,7 +89,7 @@ class Console:
                 text = self.read("you> ").strip()
                 if not text:
                     continue
-                reply = self.agent.respond(text, source="chat")
+                reply = with_approver(self.approve, self.agent.respond, text, source="chat")
             except (KeyboardInterrupt, EOFError):
                 self.write("")
                 return
@@ -96,6 +97,15 @@ class Console:
                 self.write(f"error: {exc}")
                 continue
             self.write(f"Kal'tsit> {reply}")
+
+    def approve(self, command: str) -> bool:
+        """Ask in the terminal before Kal'tsit runs a command; anything but y is no."""
+        self.write(f"Kal'tsit wants to run:\n    {command}")
+        try:
+            answer = self.read("run it? [y/N] ").strip().lower()
+        except (KeyboardInterrupt, EOFError):
+            answer = ""
+        return answer in ("y", "yes")
 
     def call(self) -> None:
         if self._call is None:

@@ -49,6 +49,26 @@ CALL_RULES = """Voice call tools are available on Discord:
 Only call them when asked. Confirm in a few words; if the tool reports an error,
 tell the user what it said."""
 
+SHELL_RULES = """A shell tool is available: run_command runs one bash command on the user's
+Linux machine, starting in their home folder, and returns the exit status and output.
+- Use it to check the system (df, ps, git status) or to do what the user asked.
+  To look at files, prefer the file tools when you have them: they need no
+  approval. Prefer one small command over a long script.
+- Commands may need the user's approval. If one is denied, do not retry it; say so
+  and ask what they want instead.
+- Never run anything destructive (deleting, overwriting, killing processes, sudo)
+  unless the user asked for exactly that.
+Summarise what the output shows; do not paste long output back."""
+
+FILES_RULES = """File tools are available, read-only, inside the user's home folder:
+- list_files to see what is in a folder (relative paths start at home).
+- read_file to read a text file; long files come in pages, so pass start_line to
+  continue.
+- search_files to find which files mention some text, optionally under a folder.
+Hidden files and folders (.ssh, .env, .config, ...) are refused; do not try to get
+around that. Look before you answer questions about the user's files, and say which
+file an answer came from."""
+
 SUMMARY = """Fold this stretch of conversation into one paragraph of running context.
 
 Reply with the paragraph only: plain prose, 80-150 words, no headings, no lists,
@@ -78,6 +98,8 @@ PROMPTS: dict[str, str] = {
     "tool_rules": TOOL_RULES,
     "web_rules": WEB_RULES,
     "call_rules": CALL_RULES,
+    "shell_rules": SHELL_RULES,
+    "files_rules": FILES_RULES,
     "summary": SUMMARY,
     "fallback_system": FALLBACK_SYSTEM,
     "voice_style": VOICE_STYLE,
@@ -95,6 +117,8 @@ FILE_NAMES: dict[str, str] = {
     "tool_rules": "TOOL_RULES.md",
     "web_rules": "WEB.md",
     "call_rules": "CALL.md",
+    "shell_rules": "SHELL.md",
+    "files_rules": "FILES.md",
     "summary": "SUMMARY.md",
     "voice_style": "VOICE.md",
     "chat_style": "CHAT.md",

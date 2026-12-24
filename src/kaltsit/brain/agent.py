@@ -11,10 +11,12 @@ import threading
 
 from kaltsit.brain.base import Brain, Message
 from kaltsit.brain.compact import compact
+from kaltsit.brain.files import FileReader
 from kaltsit.brain.knowledge import FactStore
 from kaltsit.brain.memory import ConversationMemory
 from kaltsit.brain.prompts import SOURCE_PROMPTS, PromptSet
 from kaltsit.brain.providers import build_brain
+from kaltsit.brain.shell import ShellRunner
 from kaltsit.brain.store import TurnStore
 from kaltsit.brain.toolbox import Toolbox
 from kaltsit.brain.topics import TopicStore
@@ -165,6 +167,10 @@ class KaltsitAgent:
                 parts.append(self.prompts.get("web_rules"))
             if self.toolbox.call_control is not None:
                 parts.append(self.prompts.get("call_rules"))
+            if self.toolbox.files is not None:
+                parts.append(self.prompts.get("files_rules"))
+            if self.toolbox.shell is not None:
+                parts.append(self.prompts.get("shell_rules"))
 
         # The query is the raw user turn, so this line answers "why did it miss?".
         log.info(
@@ -240,6 +246,16 @@ def build_agent(config: Config, engine: str | None = None) -> KaltsitAgent:
         web = KeenableClient(config.web.api_key)
         log.info("web search: enabled (%s)", "keyed" if config.web.api_key else "keyless")
 
+    shell = None
+    if config.command.approval != "off":
+        shell = ShellRunner(config.command.approval, config.command.timeout)
+        log.info("shell commands: %s", config.command.approval)
+
+    roots = config.files.root_paths()
+    files = FileReader(roots) if roots else None
+    if files is not None:
+        log.info("file tools: %s", ", ".join(str(r) for r in files.roots))
+
     topics, facts = TopicStore(config.memory_db), FactStore(config.memory_db)
     return KaltsitAgent(
         brain,
@@ -248,7 +264,7 @@ def build_agent(config: Config, engine: str | None = None) -> KaltsitAgent:
         topics=topics,
         facts=facts,
         summary_at_chars=config.memory.summary_at_chars,
-        toolbox=Toolbox(topics, facts, web),
+        toolbox=Toolbox(topics, facts, web, shell=shell, files=files),
         max_tool_calls=config.brain.tool_calls,
         prompts=prompts,
     )

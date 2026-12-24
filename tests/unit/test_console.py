@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from kaltsit.brain.shell import ShellRunner
 from kaltsit.console import Console
 from kaltsit.utils.errors import ConfigError, ProviderError
 
@@ -110,6 +111,23 @@ class TestChat(ConsoleCase):
         self.console("/chat", "boom", "still here?", agent=FakeAgent(fail_on="boom")).run()
         self.assertIn("error: brain down", self.out)
         self.assertEqual(self.agent.turns, [("still here?", "chat")])
+
+    def test_chat_turns_ask_in_the_terminal_before_a_command(self):
+        answers: list[str] = []
+
+        class CommandAgent(FakeAgent):
+            runner = ShellRunner("ask", 10)
+
+            def respond(self, text, *, source):
+                answers.append(self.runner.run(text))
+                return "done"
+
+        agent = CommandAgent()
+        self.console("/chat", "echo approved", "y", "echo refused", "n", agent=agent).run()
+        self.assertEqual(answers[0], "exit 0\napproved")
+        self.assertIn("denied", answers[1])
+        self.assertIn("Kal'tsit wants to run:\n    echo refused", self.out)
+        self.assertIn("run it? [y/N] ", self.read.prompts)
 
 
 class TestCall(ConsoleCase):

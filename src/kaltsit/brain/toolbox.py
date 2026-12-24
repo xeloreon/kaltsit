@@ -93,6 +93,41 @@ WEB_SCHEMAS: list[dict[str, Any]] = [
     ),
 ]
 
+FILE_SCHEMAS: list[dict[str, Any]] = [
+    _function(
+        "list_files",
+        "List a folder: subfolders end with /, files show their size. "
+        "Relative paths start at the user's home folder.",
+        {"path": {"type": "string", "description": "folder; empty means home"}},
+    ),
+    _function(
+        "read_file",
+        "Read a text file with line numbers. Long files are cut; pass start_line to continue.",
+        {
+            "path": {"type": "string", "description": "file path"},
+            "start_line": {"type": "integer", "description": "first line to read, default 1"},
+        },
+    ),
+    _function(
+        "search_files",
+        "Find files whose name or text contains the query (case-insensitive). "
+        "Returns path:line: text.",
+        {
+            "query": {"type": "string", "description": "text to look for"},
+            "path": {"type": "string", "description": "folder to search; empty means home"},
+        },
+    ),
+]
+
+SHELL_SCHEMAS: list[dict[str, Any]] = [
+    _function(
+        "run_command",
+        "Run one bash command on the user's machine (cwd: their home folder). "
+        "Returns the exit status and output. May need the user's approval.",
+        {"command": {"type": "string", "description": "the bash command"}},
+    ),
+]
+
 CALL_SCHEMAS: list[dict[str, Any]] = [
     _function("join_voice", "Join the Discord voice channel the user is in.", {}),
     _function("leave_voice", "Leave the Discord voice channel.", {}),
@@ -115,16 +150,26 @@ class Toolbox:
 
     ``call_control`` is the voice-call controller (``join() -> str``,
     ``leave() -> str``); only the Discord bot attaches one, so other front ends never
-    see those tools.
+    see those tools. ``shell`` is a :class:`~kaltsit.brain.shell.ShellRunner`, absent
+    when ``COMMAND_APPROVAL=off``; ``files`` is a :class:`~kaltsit.brain.files.FileReader`,
+    absent when ``FILES_ROOTS=off``.
     """
 
     def __init__(
-        self, topics: TopicStore, facts: FactStore, web: Any = None, call_control: Any = None
+        self,
+        topics: TopicStore,
+        facts: FactStore,
+        web: Any = None,
+        call_control: Any = None,
+        shell: Any = None,
+        files: Any = None,
     ) -> None:
         self.topics = topics
         self.facts = facts
         self.web = web
         self.call_control = call_control
+        self.shell = shell
+        self.files = files
 
     def schemas(self) -> list[dict[str, Any]]:
         schemas = list(SCHEMAS)
@@ -132,6 +177,10 @@ class Toolbox:
             schemas += WEB_SCHEMAS
         if self.call_control is not None:
             schemas += CALL_SCHEMAS
+        if self.files is not None:
+            schemas += FILE_SCHEMAS
+        if self.shell is not None:
+            schemas += SHELL_SCHEMAS
         return schemas
 
     def call(self, name: str, arguments: str, *, source: str = "model") -> str:
@@ -172,6 +221,14 @@ class Toolbox:
         if self.call_control is not None:
             handlers["join_voice"] = lambda _args: self.call_control.join()
             handlers["leave_voice"] = lambda _args: self.call_control.leave()
+        if self.files is not None:
+            handlers["list_files"] = lambda args: self.files.list(str(args.get("path") or ""))
+            handlers["read_file"] = self._read_file
+            handlers["search_files"] = lambda args: self.files.search(
+                str(args.get("query") or ""), str(args.get("path") or "")
+            )
+        if self.shell is not None:
+            handlers["run_command"] = lambda args: self.shell.run(str(args.get("command") or ""))
         return handlers
 
     def _memory_handlers(self) -> dict[str, Any]:
@@ -183,6 +240,13 @@ class Toolbox:
             "save_fact": self._save_fact,
             "save_topic": self._save_topic,
         }
+
+    def _read_file(self, args: dict[str, Any]) -> str:
+        try:
+            start = int(args.get("start_line") or 1)
+        except (TypeError, ValueError):
+            return "error: start_line must be an integer"
+        return self.files.read(str(args.get("path") or ""), start)
 
     def _web_search(self, args: dict[str, Any]) -> str:
         query = str(args.get("query") or "").strip()
