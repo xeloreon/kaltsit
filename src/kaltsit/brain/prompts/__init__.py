@@ -2,9 +2,8 @@
 
 The text lives only in those files; code asks for a prompt by name
 (``prompts.get("SUMMARY")``). ``PERSONA`` and ``MEMORY`` are configurable: a file
-of the same name in the Kal'tsit config folder (``KALTSIT_CONFIG_DIR``) wins.
-``MEMORY`` has no packaged file, so without one in the config folder she has no
-standing notes.
+of the same name in the Kal'tsit config folder (``KALTSIT_CONFIG_DIR``) wins. An
+empty ``MEMORY.md`` there means no standing notes at all.
 """
 
 from __future__ import annotations
@@ -15,10 +14,10 @@ from kaltsit.utils.errors import ConfigError
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 
-#: Prompts a file in the config folder may replace (or, for MEMORY, provide).
+#: Prompts a file in the config folder may replace.
 CONFIGURABLE = ("PERSONA", "MEMORY")
-#: Configurable prompts that may be missing or empty: the user's own notes.
-OPTIONAL = ("MEMORY",)
+#: Configurable prompts whose config file may be empty: no notes is a valid choice.
+MAY_BE_EMPTY = ("MEMORY",)
 
 
 def packaged(name: str) -> str:
@@ -34,13 +33,14 @@ class PromptSet:
 
     The configurable ones are read up front, so a broken config file fails at
     startup rather than mid-turn. An empty one is an error — a blank persona would
-    otherwise fail silently and look like a model problem — except ``MEMORY``.
+    otherwise fail silently and look like a model problem — except ``MEMORY``, where
+    an empty file deliberately clears the notes.
     """
 
     def __init__(self, config_dir: Path | str | None = None) -> None:
         self.config_dir = Path(config_dir) if config_dir else None
         self.texts: dict[str, str] = {}
-        #: Name -> the file it came from, or ``none`` for a missing optional one.
+        #: Name -> the file it came from.
         self.sources: dict[str, str] = {}
         for name in CONFIGURABLE:
             self.get(name)
@@ -58,12 +58,9 @@ class PromptSet:
                     text = path.read_text(encoding="utf-8").strip()
                 except OSError as exc:
                     raise ConfigError(f"cannot read prompt file {path}: {exc}") from exc
-                if not text and name not in OPTIONAL:
+                if not text and name not in MAY_BE_EMPTY:
                     raise ConfigError(f"prompt file {path} is empty")
                 self.sources[name] = str(path)
                 return text
-        if name in OPTIONAL:
-            self.sources[name] = "none"
-            return ""
         self.sources[name] = str(PACKAGE_DIR / f"{name}.md")
         return packaged(name)

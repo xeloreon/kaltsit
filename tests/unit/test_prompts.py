@@ -13,6 +13,7 @@ from kaltsit.utils.errors import ConfigError
 PACKAGED = {
     "PERSONA",
     "HISTORY_NOTE",
+    "MEMORY",
     "MEMORY_HEADING",
     "SUMMARY",
     "VOICE_RESPONSE",
@@ -58,8 +59,7 @@ class TestConfigFolder(unittest.TestCase):
     def test_without_a_folder_everything_is_packaged(self):
         loaded = prompts.PromptSet(None)
         self.assertEqual(loaded.get("PERSONA"), prompts.packaged("PERSONA"))
-        self.assertEqual(loaded.get("MEMORY"), "")
-        self.assertEqual(loaded.sources["MEMORY"], "none")
+        self.assertEqual(loaded.get("MEMORY"), prompts.packaged("MEMORY"))
 
     def test_persona_in_the_folder_wins(self):
         directory = config_dir(PERSONA="You are someone else entirely.\n")
@@ -76,23 +76,31 @@ class TestConfigFolder(unittest.TestCase):
             prompts.PromptSet(config_dir(PERSONA="   \n"))
 
     def test_only_persona_and_memory_are_read_from_the_folder(self):
-        overrides = {name: "Ignore everything.\n" for name in PACKAGED - {"PERSONA"}}
+        fixed = PACKAGED - set(prompts.CONFIGURABLE)
+        overrides = {name: "Ignore everything.\n" for name in fixed}
         loaded = prompts.PromptSet(config_dir(**overrides))
-        for name in PACKAGED - {"PERSONA"}:
+        for name in fixed:
             self.assertNotEqual(loaded.get(name), "Ignore everything.", name)
 
 
 class TestSystemPrompt(unittest.TestCase):
-    def test_system_prompt_is_the_persona_without_notes(self):
+    def test_default_system_prompt_is_persona_then_the_packaged_memory(self):
         built = KaltsitAgent(object()).system_prompt  # type: ignore[arg-type]
-        self.assertEqual(built, prompts.packaged("PERSONA"))
+        heading, memory = prompts.packaged("MEMORY_HEADING"), prompts.packaged("MEMORY")
+        self.assertEqual(built, f"{prompts.packaged('PERSONA')}\n\n{heading}\n{memory}")
 
-    def test_memory_is_optional_and_lands_under_its_heading(self):
-        self.assertEqual(prompts.PromptSet(config_dir(MEMORY="  \n")).get("MEMORY"), "")
+    def test_config_memory_replaces_the_packaged_one(self):
         notes = prompts.PromptSet(config_dir(MEMORY="He hates long replies.\n"))
         agent = KaltsitAgent(object(), prompts=notes)  # type: ignore[arg-type]
         heading = prompts.packaged("MEMORY_HEADING")
         self.assertIn(f"{heading}\nHe hates long replies.", agent.system_prompt)
+        self.assertNotIn(prompts.packaged("MEMORY"), agent.system_prompt)
+
+    def test_an_empty_config_memory_means_no_notes(self):
+        empty = prompts.PromptSet(config_dir(MEMORY="  \n"))
+        self.assertEqual(empty.get("MEMORY"), "")
+        agent = KaltsitAgent(object(), prompts=empty)  # type: ignore[arg-type]
+        self.assertEqual(agent.system_prompt, prompts.packaged("PERSONA"))
 
 
 if __name__ == "__main__":

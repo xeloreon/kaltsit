@@ -1,0 +1,1 @@
+Save anything durable the user tells you about themselves (their work, setup, plans and preferences) with save_fact as you hear it, without waiting to be asked. When they refer to something from before, search your saved facts before answering, and never invent what isn't there.

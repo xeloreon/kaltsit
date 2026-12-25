@@ -162,7 +162,7 @@ The most-touched keys:
 | `brain.base_url` | empty | env `BRAIN_BASE_URL`; blank uses the engine's default (gemma ngrok tunnel, OpenCode Zen) |
 | `brain.max_tokens` / `brain.timeout` | `1024` / `60.0` | env `BRAIN_MAX_TOKENS`, `BRAIN_TIMEOUT` |
 | `brain.reasoning` | `default` | env `BRAIN_REASONING`; thinking effort, `none` … `max`; `default` sends nothing |
-| `brain.config_dir` | `config` | env `KALTSIT_CONFIG_DIR`; folder for `PERSONA.md` (who she is; a missing file keeps the packaged one) and `MEMORY.md` (your standing notes for her; optional, nothing packaged), usually outside the repo. Every other prompt (reply styles, summary, tool rules) is a packaged `.md` in `brain/prompts/` and not configurable |
+| `brain.config_dir` | `config` | env `KALTSIT_CONFIG_DIR`; folder for `PERSONA.md` (who she is; a missing file keeps the packaged one) and `MEMORY.md` (standing notes for her; a packaged default tells her to save durable facts as she hears them, your file replaces it, an empty one means no notes), usually outside the repo. Every other prompt (reply styles, summary, tool rules) is a packaged `.md` in `brain/prompts/` and not configurable |
 | `brain.tool_calls` | `3` | env `BRAIN_TOOL_CALLS`; hard cap on tool calls per turn |
 | `brain.api_key` | env only | `BRAIN_API_KEY`; secret |
 | `stt.engine` / `tts.engine` | `elevenlabs` | env `STT_ENGINE`, `TTS_ENGINE`; picks the registered adapter |
