@@ -109,22 +109,20 @@ def gateway_command(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
-def configure_logging(verbose: bool, level: str = "WARNING") -> None:
-    """Everything to the log file; the terminal gets ``level`` and up, or all with -v."""
+def configure_logging(verbose: bool, level: str = "INFO") -> None:
+    """The log file gets ``level`` and up; the terminal warnings and up, or all with -v."""
     LOG_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     # The log holds what users said and what she ran, so keep it private.
     LOG_FILE.touch(mode=0o600)
     to_file = RotatingFileHandler(LOG_FILE, maxBytes=5_000_000, backupCount=3, encoding="utf-8")
-    to_file.setLevel(logging.DEBUG)
+    to_file.setLevel(getattr(logging, level.upper(), logging.INFO))
     to_file.setFormatter(
         logging.Formatter(
             "%(asctime)s %(levelname)-7s %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
         )
     )
     to_terminal = logging.StreamHandler()
-    to_terminal.setLevel(
-        logging.DEBUG if verbose else getattr(logging, level.upper(), logging.WARNING)
-    )
+    to_terminal.setLevel(logging.DEBUG if verbose else logging.WARNING)
     to_terminal.setFormatter(
         logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s", datefmt="%H:%M:%S")
     )

@@ -57,7 +57,7 @@ class TestDefaults(unittest.TestCase):
         self.assertEqual(config.tts.api_key, "")
         self.assertEqual(config.stt.api_key, "")
         self.assertTrue(config.tts.pipelined)
-        self.assertEqual(config.log_level, "WARNING")
+        self.assertEqual(config.log_level, "INFO")
 
     def test_whitespace_env_is_treated_as_unset(self):
         self.assertEqual(make({"SAMPLE_RATE": "   "}).audio.sample_rate, 16000)
@@ -379,7 +379,7 @@ class TestGeneratedFiles(unittest.TestCase):
                 self.assertNotIn(f"{setting.env}=", rendered)
 
     def test_log_level_is_left_out_of_the_user_env_but_still_read(self):
-        self.assertIn("LOG_LEVEL=WARNING", render_env_example())
+        self.assertIn("LOG_LEVEL=INFO", render_env_example())
         self.assertNotIn("LOG_LEVEL=", render_user_env())
         self.assertEqual(make({"LOG_LEVEL": "DEBUG"}).log_level, "DEBUG")
 

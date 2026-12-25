@@ -58,19 +58,26 @@ class TestLogging(unittest.TestCase):
         log.warning("a warning line")
         log.error("an error line")
 
-    def test_the_file_gets_every_level_and_the_terminal_only_warnings(self):
-        configure_logging(False, "WARNING")
+    def test_the_file_follows_log_level_and_the_terminal_shows_only_warnings(self):
+        configure_logging(False, "INFO")
         self.emit_every_level()
         written = self.log_file.read_text(encoding="utf-8")
-        for line in ("a debug line", "an info line", "a warning line", "an error line"):
+        self.assertNotIn("a debug line", written)
+        for line in ("an info line", "a warning line", "an error line"):
             self.assertIn(line, written)
         shown = self.terminal.getvalue()
         self.assertNotIn("an info line", shown)
         self.assertIn("a warning line", shown)
         self.assertEqual(stat.S_IMODE(self.log_file.stat().st_mode), 0o600)
 
+    def test_debug_level_writes_debug_to_the_file(self):
+        configure_logging(False, "DEBUG")
+        self.emit_every_level()
+        self.assertIn("a debug line", self.log_file.read_text(encoding="utf-8"))
+        self.assertNotIn("an info line", self.terminal.getvalue())
+
     def test_verbose_shows_debug_in_the_terminal(self):
-        configure_logging(True, "WARNING")
+        configure_logging(True, "INFO")
         self.emit_every_level()
         self.assertIn("a debug line", self.terminal.getvalue())
 

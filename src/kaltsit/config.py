@@ -43,7 +43,7 @@ CONFIG_HOME = Path.home() / ".config" / "kaltsit"
 DATA_HOME = Path.home() / ".local" / "share" / "kaltsit"
 #: Runtime state: the log and the background gateways' pid files.
 STATE_HOME = Path.home() / ".local" / "state" / "kaltsit"
-#: Every log line, DEBUG to ERROR, rotated; the terminal shows only ``LOG_LEVEL`` and up.
+#: The log, rotated: ``LOG_LEVEL`` and up; the terminal shows only warnings and up.
 LOG_FILE = STATE_HOME / "kaltsit.log"
 CONFIG_PATH_ENV = "KALTSIT_CONFIG"
 
@@ -133,7 +133,7 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("brain", "api_key", "BRAIN_API_KEY", "", "str", secret=True),
     Setting("discord", "token", "DISCORD_TOKEN", "", "str", secret=True),
     # -- general -----------------------------------------------------------
-    Setting("general", "log_level", "LOG_LEVEL", "WARNING", "str", in_template=False),
+    Setting("general", "log_level", "LOG_LEVEL", "INFO", "str", in_template=False),
     Setting("general", "data_dir", "DATA_DIR", DATA_HOME, "path"),
 )
 
