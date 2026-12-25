@@ -46,7 +46,7 @@ class TestStatus(GatewayTestCase):
 
 class TestStartStop(GatewayTestCase):
     def test_start_then_stop(self):
-        with mock.patch("kaltsit.gateways._self_command", return_value=SLEEPER):
+        with mock.patch("kaltsit.gateways.self_command", return_value=SLEEPER):
             ok, message = gateways.start("discord", [])
         self.assertTrue(ok, message)
         pid = gateways.running("discord")
@@ -63,7 +63,7 @@ class TestStartStop(GatewayTestCase):
         self.assertFalse(gateways.pid_file("discord").exists())
 
     def test_a_gateway_that_dies_at_startup_is_reported(self):
-        with mock.patch("kaltsit.gateways._self_command", return_value=CRASHER):
+        with mock.patch("kaltsit.gateways.self_command", return_value=CRASHER):
             ok, message = gateways.start("discord", [])
         self.assertFalse(ok)
         self.assertIn("exited at startup (code 3)", message)

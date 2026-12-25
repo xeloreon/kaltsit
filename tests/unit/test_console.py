@@ -147,5 +147,46 @@ class TestCall(ConsoleCase):
         self.assertIn("turns 3", self.out)
 
 
+class TestRestart(ConsoleCase):
+    """``kaltsit restart`` arrives as a signal; ``request_restart`` is its handler."""
+
+    def test_a_restart_while_waiting_at_the_prompt_ends_the_loop_at_once(self):
+        console = self.console()
+        console.read = lambda prompt: console.request_restart() or "/memory"
+        self.assertTrue(console.run())
+        self.assertNotIn("turns 3", self.out)
+        self.assertIn("\nrestarting...", self.out)
+
+    def test_a_restart_mid_turn_waits_for_the_reply(self):
+        console = self.console("/chat", "hello", "never read")
+
+        class RestartMidTurn(FakeAgent):
+            def respond(self, text, *, source):
+                console.request_restart()
+                return super().respond(text, source=source)
+
+        console.agent = RestartMidTurn()
+        self.assertTrue(console.run())
+        self.assertIn("Kal'tsit> re: hello", self.out)
+        self.assertEqual(console.agent.turns, [("hello", "chat")])
+        self.assertEqual(self.read.lines, ["never read"])
+
+    def test_a_restart_during_a_call_waits_for_the_hang_up(self):
+        console = self.console("/call", "/memory")
+
+        class RestartMidCall(FakeCall):
+            def run(self):
+                console.request_restart()
+
+        self.call = RestartMidCall()
+        console.build_call = lambda: self.call
+        self.assertTrue(console.run())
+        self.assertIn("\nrestart requested: Kal'tsit restarts when you hang up", self.out)
+        self.assertNotIn("turns 3", self.out)
+
+    def test_a_normal_quit_is_not_a_restart(self):
+        self.assertFalse(self.console("/quit").run())
+
+
 if __name__ == "__main__":
     unittest.main()

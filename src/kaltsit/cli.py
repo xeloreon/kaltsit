@@ -10,7 +10,7 @@ import sys
 from dataclasses import replace
 from logging.handlers import RotatingFileHandler
 
-from kaltsit import __version__, gateways
+from kaltsit import __version__, gateways, processes
 from kaltsit.brain.agent import build_agent
 from kaltsit.config import BRAIN_ENGINES, LOG_FILE, Config, describe, ensure_config_home
 from kaltsit.gateways import GATEWAYS
@@ -29,6 +29,8 @@ commands:
   gateway                   list the gateways and whether each is running
   gateway discord start     start the Discord bot in the background
   gateway discord stop      stop the background Discord bot
+  restart                   restart every running Kal'tsit (gateways and open consoles)
+  update                    install the newest release, then restart
   logs                      print the last 100 log lines
   logs -f                   follow the log live (Ctrl+C to stop)
 
@@ -65,6 +67,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-v", "--verbose", action="store_true")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command")
+    for name in ("restart", "update"):
+        commands.add_parser(name, usage=usage, add_help=False).add_argument(
+            "-h", "--help", action=_Help
+        )
     logs = commands.add_parser("logs", usage=usage, add_help=False)
     logs.add_argument("-h", "--help", action=_Help)
     logs.add_argument("-f", "--follow", action="store_true")
@@ -174,6 +180,13 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "logs":
         return show_logs(args.follow)
+    if args.command == "restart":
+        print("\n".join(processes.restart_all()))
+        return 0
+    if args.command == "update":
+        from kaltsit.update import update
+
+        return update()
     if args.command == "gateway" and args.action != "run":
         return gateway_command(args)
 
@@ -262,8 +275,24 @@ def run_console(config: Config) -> int:
         config_report=lambda: describe(config),
         build_call=lambda: build_call_pipeline(config, agent),
     )
-    console.run()
+    signal.signal(processes.RESTART_SIGNAL, lambda signum, frame: console.request_restart())
+    entry = processes.register_console()
+    try:
+        restart = console.run()
+    finally:
+        entry.unlink(missing_ok=True)
+    if restart:
+        _restart_in_place()
     return 0
+
+
+def _restart_in_place() -> None:
+    """Become a fresh Kal'tsit in this terminal: same pid, current .env and binary."""
+    log.info("console: restarting (pid %d)", os.getpid())
+    logging.shutdown()
+    command = [*gateways.self_command(), *sys.argv[1:]]
+    # A PyInstaller binary must unpack itself afresh, not reuse this run's folder.
+    os.execve(command[0], command, {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
 
 
 if __name__ == "__main__":  # pragma: no cover

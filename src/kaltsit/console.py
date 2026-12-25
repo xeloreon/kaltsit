@@ -17,6 +17,10 @@ from kaltsit.utils.errors import KaltsitError
 log = logging.getLogger(__name__)
 
 
+class RestartRequested(Exception):
+    """Raised at a prompt once ``kaltsit restart`` has asked this console to restart."""
+
+
 class Console:
     def __init__(
         self,
@@ -35,6 +39,9 @@ class Console:
         self.read = read
         self.write = write
         self._call: Any = None
+        self.restart_pending = False
+        self._at_prompt = False
+        self._in_call = False
         #: name -> (handler, help line); /help is generated from this table.
         self.commands: dict[str, tuple[Callable[[], None], str]] = {
             "chat": (self.chat, "typed chat with Kal'tsit (Ctrl+C to come back)"),
@@ -61,11 +68,42 @@ class Console:
         lines = [f"  /{name:<8} {text}" for name, (_, text) in self.commands.items()]
         return "commands:\n" + "\n".join(lines)
 
-    def run(self) -> None:
+    def request_restart(self) -> None:
+        """``kaltsit restart`` asked (SIGUSR1): restart now if idle, else after the turn.
+
+        Raising is only safe while waiting at a prompt; mid-turn (or mid-call) the
+        flag is picked up at the next prompt, so no reply is cut off.
+        """
+        self.restart_pending = True
+        if self._at_prompt:
+            raise RestartRequested
+        if self._in_call:
+            self.write("\nrestart requested: Kal'tsit restarts when you hang up")
+
+    def prompt(self, text: str) -> str:
+        # Set before the check, so a signal landing in between still raises.
+        self._at_prompt = True
+        try:
+            if self.restart_pending:
+                raise RestartRequested
+            return self.read(text)
+        finally:
+            self._at_prompt = False
+
+    def run(self) -> bool:
+        """The prompt loop; True when it ended because a restart was requested."""
         self.write("Kal'tsit is running. Type /help for commands.")
+        try:
+            self._loop()
+        except RestartRequested:
+            self.write("\nrestarting...")
+            return True
+        return False
+
+    def _loop(self) -> None:
         while True:
             try:
-                line = self.read("kaltsit> ").strip()
+                line = self.prompt("kaltsit> ").strip()
             except (EOFError, KeyboardInterrupt):
                 # Ctrl+D / Ctrl+C at the prompt quit; inside /chat and /call, Ctrl+C
                 # only comes back here.
@@ -86,7 +124,7 @@ class Console:
         self.write("chatting with Kal'tsit — Ctrl+C to go back")
         while True:
             try:
-                text = self.read("you> ").strip()
+                text = self.prompt("you> ").strip()
                 if not text:
                     continue
                 reply = with_approver(self.approve, self.agent.respond, text, source="chat")
@@ -116,4 +154,8 @@ class Console:
                 self.write(f"call unavailable: {exc}")
                 return
         self.write("call started — talk, Ctrl+C to hang up")
-        self._call.run()  # returns on Ctrl+C
+        self._in_call = True
+        try:
+            self._call.run()  # returns on Ctrl+C
+        finally:
+            self._in_call = False

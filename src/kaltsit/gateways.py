@@ -2,7 +2,8 @@
 
 ``start`` launches ``kaltsit gateway <name> run`` as a detached process and
 records its pid in the state folder; ``stop`` sends it SIGTERM, the same clean
-shutdown as Ctrl+C. Kal'tsit manages these itself, so no systemd is needed.
+shutdown as Ctrl+C; ``restart`` does both, keeping the flags it was started with.
+Kal'tsit manages these itself, so no systemd is needed.
 """
 
 from __future__ import annotations
@@ -59,7 +60,7 @@ def start(name: str, flags: list[str]) -> tuple[bool, str]:
     # and that folder is deleted as soon as this process exits.
     env = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
     process = subprocess.Popen(
-        [*_self_command(), *flags, "gateway", name, "run"],
+        [*self_command(), *flags, "gateway", name, "run"],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -76,6 +77,17 @@ def start(name: str, flags: list[str]) -> tuple[bool, str]:
     return False, f"{name} gateway exited at startup (code {code}); see `kaltsit logs`"
 
 
+def restart(name: str) -> tuple[bool, str]:
+    """Stop the gateway and start it again with the flags it was started with."""
+    pid = running(name)
+    flags = _start_flags(pid) if pid else []
+    ok, message = stop(name)
+    if not ok:
+        return ok, message
+    ok, message = start(name, flags)
+    return ok, message.replace("started", "restarted", 1)
+
+
 def stop(name: str) -> tuple[bool, str]:
     pid = running(name)
     if not pid:
@@ -83,7 +95,7 @@ def stop(name: str) -> tuple[bool, str]:
     os.kill(pid, signal.SIGTERM)
     deadline = time.monotonic() + STOP_TIMEOUT
     while time.monotonic() < deadline:
-        if not _alive(pid):
+        if not alive(pid):
             pid_file(name).unlink(missing_ok=True)
             return True, f"{name} gateway stopped"
         time.sleep(0.2)
@@ -92,14 +104,31 @@ def stop(name: str) -> tuple[bool, str]:
     return False, f"{name} gateway did not stop in {STOP_TIMEOUT:.0f} s; killed it"
 
 
-def _self_command() -> list[str]:
+def _start_flags(pid: int) -> list[str]:
+    """The ``--engine``/``--config``/``-v`` flags in a running gateway's command line."""
+    try:
+        args = Path(f"/proc/{pid}/cmdline").read_bytes().decode().split("\0")
+    except (OSError, UnicodeDecodeError):
+        return []
+    flags: list[str] = []
+    for index, arg in enumerate(args):
+        if arg == "gateway":
+            break
+        if arg in ("--engine", "--config") and index + 1 < len(args):
+            flags += [arg, args[index + 1]]
+        elif arg in ("-v", "--verbose"):
+            flags.append(arg)
+    return flags
+
+
+def self_command() -> list[str]:
     """How to run this same Kal'tsit again: the binary, or ``python -m kaltsit``."""
     if getattr(sys, "frozen", False):
         return [sys.executable]
     return [sys.executable, "-m", "kaltsit"]
 
 
-def _alive(pid: int) -> bool:
+def alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -116,7 +145,7 @@ def _alive(pid: int) -> bool:
 
 def _is_gateway(pid: int, name: str) -> bool:
     """Alive and really ours: a recycled pid must never be signalled."""
-    if not _alive(pid):
+    if not alive(pid):
         return False
     try:
         args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
