@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from kaltsit.brain import prompts
 from kaltsit.config import (
     BRAIN_ENGINES,
     CONFIG_HOME,
@@ -325,17 +326,29 @@ class TestConfigFolder(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def test_first_run_writes_a_private_template_env(self):
-        created = ensure_config_home()
-        self.assertEqual(created, self.home / ".env")
-        self.assertEqual(created.read_text(encoding="utf-8"), render_user_env())
-        self.assertEqual(stat.S_IMODE(created.stat().st_mode), 0o600)
+        self.assertIn(self.home / ".env", ensure_config_home())
+        env = self.home / ".env"
+        self.assertEqual(env.read_text(encoding="utf-8"), render_user_env())
+        self.assertEqual(stat.S_IMODE(env.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(self.home.stat().st_mode), 0o700)
 
-    def test_an_existing_env_is_left_alone(self):
+    def test_first_run_copies_the_default_persona_and_memory(self):
+        created = ensure_config_home()
+        for name in ("PERSONA", "MEMORY"):
+            path = self.home / f"{name}.md"
+            self.assertIn(path, created)
+            self.assertEqual(path.read_text(encoding="utf-8").strip(), prompts.packaged(name))
+        loaded = prompts.PromptSet(self.home)
+        self.assertEqual(loaded.sources["PERSONA"], str(self.home / "PERSONA.md"))
+
+    def test_existing_files_are_left_alone_and_missing_ones_added(self):
         self.home.mkdir(parents=True)
         (self.home / ".env").write_text("BRAIN_ENGINE=opencode\n")
-        self.assertIsNone(ensure_config_home())
+        (self.home / "PERSONA.md").write_text("my own persona\n")
+        self.assertEqual(ensure_config_home(), [self.home / "MEMORY.md"])
         self.assertEqual((self.home / ".env").read_text(), "BRAIN_ENGINE=opencode\n")
+        self.assertEqual((self.home / "PERSONA.md").read_text(), "my own persona\n")
+        self.assertEqual(ensure_config_home(), [])
 
     def test_env_is_read_from_the_config_folder(self):
         self.home.mkdir(parents=True)

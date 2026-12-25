@@ -16,7 +16,8 @@ Precedence, highest first:
 Everything the user configures lives in one folder, ``~/.config/kaltsit/``: the
 ``.env``, ``PERSONA.md`` and ``MEMORY.md`` (and an optional ``config.toml``). The
 installed binary and ``make run`` both read it; ``ensure_config_home()`` creates it
-with a template ``.env`` on first run. Memory lives in ``~/.local/share/kaltsit/``.
+on first run, with a template ``.env`` and copies of the default ``PERSONA.md`` and
+``MEMORY.md`` to edit. Memory lives in ``~/.local/share/kaltsit/``.
 
 The TOML layer is opt-in (``--config PATH``, ``KALTSIT_CONFIG``, or
 ``config.toml`` in the config folder). Relative paths resolve against the config
@@ -33,6 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from kaltsit.brain import prompts
 from kaltsit.utils.errors import ConfigError
 
 #: The repo checkout; only the ``.env.example`` generator writes here.
@@ -556,19 +558,26 @@ def describe(config: Config) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def ensure_config_home() -> Path | None:
-    """Create the config folder with a template ``.env`` on first run.
+def ensure_config_home() -> list[Path]:
+    """Create whatever is missing in the config folder; returns the new files.
 
-    Returns the new ``.env`` path, or None when one already exists. The file is
-    private (0600) because the user puts their API keys in it.
+    That is a template ``.env`` (private, 0600, since the user puts their API keys
+    in it) and copies of the packaged ``PERSONA.md`` and ``MEMORY.md``, so the
+    prompts she runs on are right there to edit. Existing files are never touched.
     """
-    env_path = CONFIG_HOME / ".env"
-    if env_path.exists():
-        return None
     CONFIG_HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
-    env_path.touch(mode=0o600)
-    env_path.write_text(render_user_env(), encoding="utf-8")
-    return env_path
+    created = []
+    env_path = CONFIG_HOME / ".env"
+    if not env_path.exists():
+        env_path.touch(mode=0o600)
+        env_path.write_text(render_user_env(), encoding="utf-8")
+        created.append(env_path)
+    for name in prompts.CONFIGURABLE:
+        path = CONFIG_HOME / f"{name}.md"
+        if not path.exists():
+            path.write_text(prompts.packaged(name) + "\n", encoding="utf-8")
+            created.append(path)
+    return created
 
 
 def write_reference_files(directory: Path | str = PROJECT_ROOT) -> Path:

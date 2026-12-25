@@ -2,8 +2,9 @@
 
 The text lives only in those files; code asks for a prompt by name
 (``prompts.get("SUMMARY")``). ``PERSONA`` and ``MEMORY`` are configurable: a file
-of the same name in the Kal'tsit config folder (``~/.config/kaltsit``) wins. An
-empty ``MEMORY.md`` there means no standing notes at all.
+of the same name in the Kal'tsit config folder (``~/.config/kaltsit``) wins; the
+first run puts a copy of each default there to edit. An empty ``MEMORY.md`` there
+means no standing notes at all.
 """
 
 from __future__ import annotations

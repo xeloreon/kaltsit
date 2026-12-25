@@ -177,9 +177,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "gateway" and args.action != "run":
         return gateway_command(args)
 
-    created = ensure_config_home()
-    if created is not None:
-        print(f"created {created}: put your API keys and settings there", file=sys.stderr)
+    for path in ensure_config_home():
+        hint = (
+            "put your API keys and settings there"
+            if path.name == ".env"
+            else "edit it to change her"
+        )
+        print(f"created {path}: {hint}", file=sys.stderr)
 
     try:
         config = Config.from_env(config_path=args.config)
