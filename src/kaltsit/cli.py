@@ -4,62 +4,139 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import signal
 import sys
 from dataclasses import replace
+from logging.handlers import RotatingFileHandler
 
-from kaltsit import __version__
+from kaltsit import __version__, gateways
 from kaltsit.brain.agent import build_agent
-from kaltsit.config import BRAIN_ENGINES, Config, describe, ensure_config_home
+from kaltsit.config import BRAIN_ENGINES, LOG_FILE, Config, describe, ensure_config_home
+from kaltsit.gateways import GATEWAYS
 from kaltsit.utils.errors import AudioError, KaltsitError
 
 log = logging.getLogger(__name__)
 
 
+HELP = """\
+Kal'tsit: a voice and text AI companion.
+
+usage: kaltsit [flags] [command]
+
+commands:
+  (none)                    open the console: /chat, /call, /memory, /config, /help, /quit
+  gateway                   list the gateways and whether each is running
+  gateway discord start     start the Discord bot in the background
+  gateway discord stop      stop the background Discord bot
+  logs                      print the last 100 log lines
+  logs -f                   follow the log live (Ctrl+C to stop)
+
+flags:
+  --engine NAME             brain engine for this run: gemma, claude, openrouter, opencode
+  --config PATH             read an extra TOML config file
+  --memory-stats            print the memory size and exit
+  -v, --verbose             show debug logs in the terminal too
+  --version                 print the version
+  -h, --help                show this help
+
+config: ~/.config/kaltsit/.env    log: ~/.local/state/kaltsit/kaltsit.log
+"""
+
+
+class _Help(argparse.Action):
+    """``-h`` anywhere prints the one help page above."""
+
+    def __init__(self, option_strings, dest=argparse.SUPPRESS, **kwargs):
+        super().__init__(option_strings, dest, nargs=0, default=argparse.SUPPRESS, **kwargs)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        print(HELP, end="")
+        parser.exit()
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="kaltsit",
-        description="Voice AI agent with a Kaltsit persona.",
-    )
-    parser.add_argument("--engine", choices=BRAIN_ENGINES, help="override BRAIN_ENGINE")
-    parser.add_argument(
-        "--config",
-        metavar="PATH",
-        help="optional TOML layer (else $KALTSIT_CONFIG, else ~/.config/kaltsit/config.toml)",
-    )
-    parser.add_argument(
-        "--text",
-        metavar="PROMPT",
-        help="one text turn: print the reply and exit (no microphone, no TTS)",
-    )
-    parser.add_argument(
-        "--discord",
-        action="store_true",
-        help="run only the Discord bot (DMs, or DISCORD_CHANNEL_ID)",
-    )
-    parser.add_argument(
-        "--memory-stats",
-        action="store_true",
-        help="report memory.jsonl size (turns, chars, summary, archive) and exit",
-    )
-    parser.add_argument(
-        "--print-config",
-        action="store_true",
-        help="print the effective configuration (secrets masked) and exit",
-    )
-    parser.add_argument("-v", "--verbose", action="store_true", help="debug logging")
+    usage = "kaltsit [flags] [command]   (kaltsit -h for the list)"
+    parser = argparse.ArgumentParser(prog="kaltsit", usage=usage, add_help=False)
+    parser.add_argument("-h", "--help", action=_Help)
+    parser.add_argument("--engine", choices=BRAIN_ENGINES)
+    parser.add_argument("--config", metavar="PATH")
+    parser.add_argument("--memory-stats", action="store_true")
+    parser.add_argument("-v", "--verbose", action="store_true")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    commands = parser.add_subparsers(dest="command")
+    logs = commands.add_parser("logs", usage=usage, add_help=False)
+    logs.add_argument("-h", "--help", action=_Help)
+    logs.add_argument("-f", "--follow", action="store_true")
+    gateway = commands.add_parser("gateway", usage=usage, add_help=False)
+    gateway.add_argument("-h", "--help", action=_Help)
+    gateway.add_argument("name", nargs="?", choices=GATEWAYS)
+    # `run` is what `start` launches in the background; it is not for typing.
+    gateway.add_argument("action", nargs="?", choices=("start", "stop", "run"))
     return parser
 
 
-def configure_logging(verbose: bool, level: str = "INFO") -> None:
-    logging.basicConfig(
-        level=logging.DEBUG if verbose else getattr(logging, level.upper(), logging.INFO),
-        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
-        datefmt="%H:%M:%S",
+def show_logs(follow_live: bool) -> int:
+    """``kaltsit logs [-f]``; needs no config, so it works when the .env is broken."""
+    from kaltsit.utils import logs
+
+    if not LOG_FILE.is_file():
+        print(f"no log yet at {LOG_FILE}", file=sys.stderr)
+        return 1
+    write = sys.stdout.write
+    if follow_live:
+        logs.follow(LOG_FILE, lambda line: (write(line), sys.stdout.flush()))
+    else:
+        logs.tail(LOG_FILE, write)
+    return 0
+
+
+def gateway_command(args: argparse.Namespace) -> int:
+    """``kaltsit gateway [<name> start|stop]``; ``run`` is handled in ``main``."""
+    if args.name is None:
+        print("\n".join(gateways.status_lines()))
+        return 0
+    if args.action not in ("start", "stop"):
+        print(f"usage: kaltsit gateway {args.name} start|stop", file=sys.stderr)
+        return 2
+    if args.action == "start":
+        flags = [*(["--engine", args.engine] if args.engine else [])]
+        flags += ["--config", args.config] if args.config else []
+        ok, message = gateways.start(args.name, flags)
+    else:
+        ok, message = gateways.stop(args.name)
+    print(message, file=sys.stdout if ok else sys.stderr)
+    return 0 if ok else 1
+
+
+def configure_logging(verbose: bool, level: str = "WARNING") -> None:
+    """Everything to the log file; the terminal gets ``level`` and up, or all with -v."""
+    LOG_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # The log holds what users said and what she ran, so keep it private.
+    LOG_FILE.touch(mode=0o600)
+    to_file = RotatingFileHandler(LOG_FILE, maxBytes=5_000_000, backupCount=3, encoding="utf-8")
+    to_file.setLevel(logging.DEBUG)
+    to_file.setFormatter(
+        logging.Formatter(
+            "%(asctime)s %(levelname)-7s %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
+        )
     )
+    to_terminal = logging.StreamHandler()
+    to_terminal.setLevel(
+        logging.DEBUG if verbose else getattr(logging, level.upper(), logging.WARNING)
+    )
+    to_terminal.setFormatter(
+        logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s", datefmt="%H:%M:%S")
+    )
+    root = logging.getLogger()
+    root.setLevel(logging.DEBUG)
+    root.addHandler(to_file)
+    root.addHandler(to_terminal)
+    # Library chatter (every HTTP connection, every Discord gateway event) would
+    # bury our own lines and rotate them out within minutes.
     for noisy in ("urllib3", "httpx", "httpcore"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    logging.getLogger("discord").setLevel(logging.INFO)
 
 
 def memory_report(path) -> str:
@@ -82,7 +159,7 @@ def _install_sigterm_handler() -> None:
 
     It raises SystemExit, not KeyboardInterrupt: the console treats Ctrl+C as "go
     back to the prompt", but a TERM must end the process. Unwinding still closes an
-    open mic stream and stops the Discord bot in ``run_console``'s ``finally``.
+    open mic stream. ``gateway <name> stop`` relies on it too.
     """
 
     def handler(signum, frame):  # pragma: no cover - signal path
@@ -97,6 +174,10 @@ def _install_sigterm_handler() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "logs":
+        return show_logs(args.follow)
+    if args.command == "gateway" and args.action != "run":
+        return gateway_command(args)
 
     created = ensure_config_home()
     if created is not None:
@@ -108,10 +189,6 @@ def main(argv: list[str] | None = None) -> int:
         print(f"configuration error: {exc}", file=sys.stderr)
         return 2
 
-    if args.print_config:
-        print(describe(config), end="")
-        return 0
-
     if args.memory_stats:
         print(memory_report(config.memory_path), end="")
         return 0
@@ -120,27 +197,25 @@ def main(argv: list[str] | None = None) -> int:
     if args.engine:
         config = replace(config, brain=replace(config.brain, engine=args.engine))
 
-    if args.text:
-        try:
-            agent = build_agent(config)
-            reply = agent.respond(args.text, source="chat")
-        except KaltsitError as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            return 1
-        print(reply)
-        return 0
-
-    if args.discord:
-        from kaltsit.discord_gateway.bot import run
-
-        try:
-            run(config)
-        except KaltsitError as exc:
-            print(f"discord failed: {exc}", file=sys.stderr)
-            return 1
-        return 0
-
+    if args.command == "gateway":
+        return run_gateway(args.name, config)
     return run_console(config)
+
+
+def run_gateway(name: str, config: Config) -> int:
+    """The gateway in the foreground: what ``gateway <name> start`` runs detached."""
+    from kaltsit.discord_gateway.bot import run
+
+    _install_sigterm_handler()
+    log.info("%s gateway: starting (pid %d)", name, os.getpid())
+    try:
+        run(config)
+    except KaltsitError as exc:
+        log.error("%s gateway failed: %s", name, exc)
+        print(f"{name} gateway failed: {exc}", file=sys.stderr)
+        return 1
+    log.info("%s gateway: stopped", name)
+    return 0
 
 
 def build_call_pipeline(config: Config, agent):
@@ -169,7 +244,7 @@ def build_call_pipeline(config: Config, agent):
 
 
 def run_console(config: Config) -> int:
-    """``make run``: the Discord bot in the background and the terminal console."""
+    """``kaltsit`` with no command: the terminal console."""
     from kaltsit.console import Console
 
     try:
@@ -178,19 +253,6 @@ def run_console(config: Config) -> int:
         print(f"startup failed: {exc}", file=sys.stderr)
         return 1
 
-    bot = None
-    if config.discord.token:
-        from kaltsit.discord_gateway.bot import BackgroundBot
-
-        bot = BackgroundBot(config, agent)
-        try:
-            bot.start()
-        except KaltsitError as exc:
-            print(f"discord off: {exc}", file=sys.stderr)
-            bot = None
-    else:
-        print("discord off: DISCORD_TOKEN is not set", file=sys.stderr)
-
     _install_sigterm_handler()
     console = Console(
         agent,
@@ -198,11 +260,7 @@ def run_console(config: Config) -> int:
         config_report=lambda: describe(config),
         build_call=lambda: build_call_pipeline(config, agent),
     )
-    try:
-        console.run()
-    finally:
-        if bot is not None:
-            bot.stop()
+    console.run()
     return 0
 
 

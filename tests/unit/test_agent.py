@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import tempfile
 import threading
 import time
@@ -178,6 +179,34 @@ class TestAgent(unittest.TestCase):
         agent = KaltsitAgent(NoneBrain())
         with self.assertRaises(ProviderError):
             agent.respond("hello")
+
+
+class TestSeveralProcesses(unittest.TestCase):
+    """The console and a background gateway are two agents on one turn file."""
+
+    def setUp(self):
+        self.path = Path(tempfile.mkdtemp()) / "memory.jsonl"
+
+    def test_a_turn_sees_what_the_other_process_said(self):
+        console = KaltsitAgent(FakeBrain(["hi from the console"]), store=TurnStore(self.path))
+        gateway_brain = FakeBrain(["hi from discord"])
+        gateway = KaltsitAgent(gateway_brain, store=TurnStore(self.path))
+        console.respond("typed in the terminal")
+        gateway.respond("said on discord")
+        sent = [m["content"] for m in gateway_brain.calls[0]]
+        self.assertIn("typed in the terminal", sent)
+        self.assertIn("hi from the console", sent)
+
+    def test_a_turn_waits_while_another_process_holds_the_lock(self):
+        agent = KaltsitAgent(FakeBrain(["done"]), store=TurnStore(self.path))
+        done = threading.Event()
+        with open(self.path.parent / "turn.lock", "w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            worker = threading.Thread(target=lambda: (agent.respond("hello"), done.set()))
+            worker.start()
+            self.assertFalse(done.wait(0.3), "turn ran while the lock was held")
+        self.assertTrue(done.wait(5), "turn never ran after the lock was released")
+        worker.join()
 
 
 if __name__ == "__main__":

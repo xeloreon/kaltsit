@@ -18,7 +18,7 @@ speech engine" below).
 
 ```bash
 make sync                       # every extra: elevenlabs, discord, web, dev
-uv run kaltsit --text "hi"
+make run                        # the console
 ```
 
 `make sync` runs `uv sync` with all extras. Plain `uv sync --extra X` **removes the
@@ -44,15 +44,19 @@ pip install -e ".[elevenlabs,discord,web,dev]"
 ## Run
 
 ```bash
-make run                       # console: Discord bot + /chat, /call, /memory, ...
-uv run kaltsit --text "hi"     # one text turn: no mic, no TTS
-uv run kaltsit --discord       # the Discord bot alone
-python -m kaltsit --help
+make run                                # the console (same as `kaltsit`)
+uv run kaltsit gateway discord start    # the Discord bot, in the background
+uv run kaltsit gateway                  # which gateways are running
+uv run kaltsit gateway discord stop
+uv run kaltsit logs -f                  # follow the log live (no -f: last 100 lines)
+uv run kaltsit -h                       # every command and flag
 ```
 
-`make run` starts everything in one process: the Discord bot in the background (if
-`DISCORD_TOKEN` is set) and a `kaltsit>` prompt in the terminal. All of it shares
-one Kal'tsit and one memory; turns run one at a time.
+`kaltsit` opens a `kaltsit>` prompt in the terminal. The Discord bot is a separate
+background process, started and stopped with `kaltsit gateway discord start|stop`
+(its pid file lives in `~/.local/state/kaltsit/`). Both share one memory: a file
+lock beside the turn file makes their turns run one at a time, and each turn
+reloads the recent history, so what you typed shows up in her Discord context.
 
 ```
 /chat     typed chat with Kal'tsit (Ctrl+C to come back)
@@ -60,11 +64,8 @@ one Kal'tsit and one memory; turns run one at a time.
 /memory   memory size: turns, chars, summary, archive
 /config   the effective configuration, secrets masked
 /help     the list
-/quit     stop everything, Discord bot included (also /exit, or Ctrl+C at this prompt)
+/quit     close the console (also /exit, or Ctrl+C at this prompt)
 ```
-
-`kaltsit --text "..."` constructs only the brain, so it's the fastest way to check
-a provider without touching any audio.
 
 ## Tools
 
@@ -114,7 +115,7 @@ exit status and output (killed after `COMMAND_TIMEOUT` seconds, output clipped).
 4. Optional: `DISCORD_CHANNEL_ID` limits it to one guild channel; without it the bot
    only answers DMs. `DISCORD_ALLOWED_USERS` is a comma-separated id allowlist.
 
-Then `make run` (or `kaltsit --discord` for the bot alone). Discord text uses the
+Then `kaltsit gateway discord start`. Discord text uses the
 `chat` reply style and the same memory as the terminal.
 
 ### Voice call
@@ -149,14 +150,22 @@ Every other prompt (reply styles, summary, tool rules) is a packaged `.md` in
 the archive) lives in `~/.local/share/kaltsit/` (`DATA_DIR`); relative paths in
 the config resolve against `~/.config/kaltsit/`.
 
+Logs: every line, DEBUG to ERROR, goes to `~/.local/state/kaltsit/kaltsit.log`
+(private, rotated at 5 MB with 3 old files kept). The terminal shows only
+`LOG_LEVEL` and up (default `WARNING`), or everything with `kaltsit -v`.
+`LOG_LEVEL` is the one key left out of the first-run `~/.config/kaltsit/.env`
+(it is in `.env.example`); add it yourself to change it. `kaltsit logs` prints the last 100 lines, `kaltsit logs -f` follows
+the log live (Ctrl+C to stop).
+
 Every key is listed and documented in `.env.example`, generated from the
 `SETTINGS` table in `src/kaltsit/config.py`, so the two can never drift.
 
 ```bash
 python -m kaltsit.config --write     # regenerate .env.example
-kaltsit --print-config               # what is actually in effect (secrets masked)
 kaltsit --memory-stats               # turns, message chars, summary chars, file + archive size
 ```
+
+`/config` in the console shows what is actually in effect (secrets masked).
 
 Precedence, highest first: process environment > `.env` > an optional
 `config.toml` > defaults in `config.py`. The TOML layer is opt-in: point
@@ -222,8 +231,9 @@ kaltsit          # first run creates ~/.config/kaltsit/.env; fill it in, run aga
 
 ```
 src/kaltsit/
-├── cli.py              argument parsing + wiring
-├── console.py          the `make run` prompt: /chat, /call, /memory, ...
+├── cli.py              argument parsing + wiring, `kaltsit -h`
+├── console.py          the `kaltsit` prompt: /chat, /call, /memory, ...
+├── gateways.py         background gateways: start/stop/status, pid files
 ├── config.py           the only reader of os.environ; SETTINGS table = all config
 ├── api/                transports, one call each, plain data out:
 │                       chat_completions/ opencode/ gemma/ claude/ openrouter/
@@ -240,7 +250,8 @@ src/kaltsit/
 │                       voice, listen, pcm
 ├── stt/                engine registry (elevenlabs)
 ├── tts/                engine registry (elevenlabs) + stream.py (sentence splitting)
-└── utils/              errors (KaltsitError hierarchy), common (resample)
+└── utils/              errors (KaltsitError hierarchy), common (resample),
+                        logs (`kaltsit logs` tail/follow)
 ```
 
 Adding an LLM provider = one `api/` transport + one class and one registry row in

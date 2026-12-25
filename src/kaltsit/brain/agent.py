@@ -6,8 +6,11 @@ provider directly. ``build_agent`` wires one from config.
 
 from __future__ import annotations
 
+import fcntl
 import logging
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from kaltsit.brain.base import Brain, Message
 from kaltsit.brain.compact import compact
@@ -60,6 +63,8 @@ class KaltsitAgent:
         self.max_tool_calls = max_tool_calls
         # One Kal'tsit, several front ends (terminal, Discord text, Discord voice):
         # turns take this lock so memory and the turn file never interleave.
+        # Front ends in other processes (the console beside a background gateway)
+        # are kept out by the file lock in respond().
         self._turn = threading.Lock()
 
     @property
@@ -75,11 +80,36 @@ class KaltsitAgent:
         """Generate a reply, recording the turn only if it succeeded.
 
         ``source`` picks the style prompt: ``voice`` for spoken turns, ``chat``
-        for anything read on a screen. Safe to call from several threads; turns
-        run one at a time.
+        for anything read on a screen. Safe to call from several threads and
+        several processes; turns run one at a time.
         """
-        with self._turn:
+        with self._turn, self._file_lock():
+            self._reload_history()
             return self._respond(user_text, source)
+
+    @contextmanager
+    def _file_lock(self) -> Iterator[None]:
+        """Hold ``turn.lock`` beside the turn file for the whole turn.
+
+        The OS drops the lock when the holder exits, crashed or not, so it never
+        sticks.
+        """
+        if self.store is None:
+            yield
+            return
+        self.store.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.store.path.parent / "turn.lock", "w") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            yield
+
+    def _reload_history(self) -> None:
+        """Pick up turns another process wrote since our last one."""
+        if self.store is None:
+            return
+        fresh = ConversationMemory(max_turns=self.memory.max_turns)
+        for user, reply in self.store.tail(max_turns=self.memory.max_turns):
+            fresh.add(user, reply)
+        self.memory = fresh
 
     def _respond(self, user_text: str, source: str) -> str:
         text = (user_text or "").strip()

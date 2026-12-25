@@ -1,4 +1,4 @@
-"""The terminal console behind ``make run``: one prompt, runtime commands.
+"""The terminal console (``kaltsit`` / ``make run``): one prompt, runtime commands.
 
 Commands work with or without the leading slash. ``chat`` and ``call`` hand the
 terminal to Kal'tsit until Ctrl+C brings you back here. Input and output are
@@ -53,7 +53,7 @@ class Console:
             "help": (lambda: self.write(self.help()), "this list"),
             "quit": (
                 lambda: None,
-                "stop everything (Discord bot included); also /exit or Ctrl+C here",
+                "close the console; also /exit or Ctrl+C here",
             ),
         }
 

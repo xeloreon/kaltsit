@@ -1,11 +1,11 @@
 """``run_command``: Kal'tsit runs a shell command on this machine.
 
-``COMMAND_APPROVAL`` decides: ``auto`` runs it, ``ask`` needs a yes first, ``off``
-never offers the tool. Who is asked depends on where the turn came from, so each
-front end installs its own approver for the turn (:func:`with_approver`): the
-terminal chat asks y/N, Discord text asks in its channel. Turns without one (voice,
-``--text``) fall back to ``remote_approver``, which the Discord bot sets to "post it
-to Discord"; with no bot running the command is refused.
+``COMMAND_APPROVAL`` decides: ``auto`` runs it, ``ask`` needs a yes first. Who is
+asked depends on where the turn came from, so each front end installs its own
+approver for the turn (:func:`with_approver`): the terminal chat asks y/N, Discord
+text asks in its channel. Turns without one (Discord voice, the console's ``/call``)
+fall back to ``remote_approver``, which the Discord gateway sets to "ask the
+approver in a DM"; in a process without it (the console) the command is refused.
 """
 
 from __future__ import annotations

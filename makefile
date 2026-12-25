@@ -8,8 +8,8 @@ PYTHON ?= $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; else e
 sync:
 	uv sync --extra web --extra discord --extra elevenlabs --extra dev
 
-# Everything in one process: the Discord bot (if DISCORD_TOKEN is set) plus a
-# terminal console with /chat, /call, /memory, /config, /help, /quit.
+# The terminal console (/chat, /call, /memory, /config, /help, /quit); the Discord
+# bot runs separately: `kaltsit gateway discord start`.
 run:
 	PYTHONPATH=src $(PYTHON) -m kaltsit
 

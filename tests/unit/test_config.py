@@ -29,6 +29,7 @@ from kaltsit.config import (
     load_dotenv,
     render_env_example,
     render_toml,
+    render_user_env,
 )
 from kaltsit.utils.errors import ConfigError
 
@@ -56,7 +57,7 @@ class TestDefaults(unittest.TestCase):
         self.assertEqual(config.tts.api_key, "")
         self.assertEqual(config.stt.api_key, "")
         self.assertTrue(config.tts.pipelined)
-        self.assertEqual(config.log_level, "INFO")
+        self.assertEqual(config.log_level, "WARNING")
 
     def test_whitespace_env_is_treated_as_unset(self):
         self.assertEqual(make({"SAMPLE_RATE": "   "}).audio.sample_rate, 16000)
@@ -326,7 +327,7 @@ class TestConfigFolder(unittest.TestCase):
     def test_first_run_writes_a_private_template_env(self):
         created = ensure_config_home()
         self.assertEqual(created, self.home / ".env")
-        self.assertEqual(created.read_text(encoding="utf-8"), render_env_example())
+        self.assertEqual(created.read_text(encoding="utf-8"), render_user_env())
         self.assertEqual(stat.S_IMODE(created.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(self.home.stat().st_mode), 0o700)
 
@@ -368,6 +369,19 @@ class TestGeneratedFiles(unittest.TestCase):
         rendered = render_env_example()
         for setting in SETTINGS:
             self.assertIn(f"{setting.env}=", rendered)
+
+    def test_user_env_lists_only_the_template_keys(self):
+        rendered = render_user_env()
+        for setting in SETTINGS:
+            if setting.in_template:
+                self.assertIn(f"{setting.env}=", rendered)
+            else:
+                self.assertNotIn(f"{setting.env}=", rendered)
+
+    def test_log_level_is_left_out_of_the_user_env_but_still_read(self):
+        self.assertIn("LOG_LEVEL=WARNING", render_env_example())
+        self.assertNotIn("LOG_LEVEL=", render_user_env())
+        self.assertEqual(make({"LOG_LEVEL": "DEBUG"}).log_level, "DEBUG")
 
     def test_describe_masks_secrets(self):
         config = make({"BRAIN_API_KEY": "sk-real", "BRAIN_ENGINE": "claude"})

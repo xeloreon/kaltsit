@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import threading
 import time
 from typing import Any
 
@@ -217,71 +216,6 @@ def log_loop_end(task: asyncio.Task[Any]) -> None:
 
 
 def run(config: Config) -> None:
-    """Blocking entry point used by ``kaltsit --discord``."""
+    """Blocking entry point used by ``kaltsit gateway discord run``."""
     token = config.discord.require_token()
     build_client(config).run(token)
-
-
-class BackgroundBot:
-    """The bot on its own thread and event loop, beside the terminal console."""
-
-    def __init__(self, config: Config, agent: Any) -> None:
-        self.config = config
-        self.agent = agent
-        self.loop: asyncio.AbstractEventLoop | None = None
-        self.client: Any = None
-        self._thread: threading.Thread | None = None
-        self._task: asyncio.Future[Any] | None = None
-        self._built = threading.Event()
-        self._error: BaseException | None = None
-
-    def start(self) -> None:
-        """Start the bot; raises here if it cannot even be built (token, deps, keys)."""
-        token = self.config.discord.require_token()
-        self._thread = threading.Thread(
-            target=self._main, args=(token,), name="discord", daemon=True
-        )
-        self._thread.start()
-        self._built.wait(timeout=60)
-        if self._error is not None:
-            raise self._error
-
-    def _main(self, token: str) -> None:
-        self.loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(self.loop)
-        try:
-            self.client = build_client(self.config, self.agent)
-        except BaseException as exc:  # handed to start() on the main thread
-            self._error = exc
-            self._built.set()
-            return
-        self._built.set()
-        try:
-            self.loop.run_until_complete(self._serve(token))
-        finally:
-            self.loop.close()
-
-    async def _serve(self, token: str) -> None:
-        """Run until stopped, then close the client and cancel our own tasks."""
-        task = self._task = asyncio.ensure_future(self.client.start(token))
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass  # stop() asked for it
-        except Exception as exc:  # noqa: BLE001 - a dead bot must not kill the console
-            log.error("Discord: stopped: %s", exc)
-        if not self.client.is_closed():
-            await self.client.close()
-        rest = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
-        for task in rest:
-            task.cancel()
-        await asyncio.gather(*rest, return_exceptions=True)
-        await asyncio.get_running_loop().shutdown_default_executor()
-
-    def stop(self) -> None:
-        loop, task = self.loop, self._task
-        if loop is None or task is None or loop.is_closed():
-            return
-        loop.call_soon_threadsafe(task.cancel)
-        if self._thread is not None:
-            self._thread.join(timeout=15)
