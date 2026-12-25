@@ -10,7 +10,7 @@ from dataclasses import replace
 
 from kaltsit import __version__
 from kaltsit.brain.agent import build_agent
-from kaltsit.config import BRAIN_ENGINES, Config, describe
+from kaltsit.config import BRAIN_ENGINES, Config, describe, ensure_config_home
 from kaltsit.utils.errors import AudioError, KaltsitError
 
 log = logging.getLogger(__name__)
@@ -25,7 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--config",
         metavar="PATH",
-        help="optional TOML layer (else $KALTSIT_CONFIG, else <repo>/config.toml if present)",
+        help="optional TOML layer (else $KALTSIT_CONFIG, else ~/.config/kaltsit/config.toml)",
     )
     parser.add_argument(
         "--text",
@@ -97,6 +97,10 @@ def _install_sigterm_handler() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+
+    created = ensure_config_home()
+    if created is not None:
+        print(f"created {created}: put your API keys and settings there", file=sys.stderr)
 
     try:
         config = Config.from_env(config_path=args.config)

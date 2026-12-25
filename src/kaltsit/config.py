@@ -13,9 +13,14 @@ Precedence, highest first:
 
     process environment  >  .env file  >  optional TOML  >  SETTINGS defaults
 
+Everything the user configures lives in one folder, ``~/.config/kaltsit/``: the
+``.env``, ``PERSONA.md`` and ``MEMORY.md`` (and an optional ``config.toml``). The
+installed binary and ``make run`` both read it; ``ensure_config_home()`` creates it
+with a template ``.env`` on first run. Memory lives in ``~/.local/share/kaltsit/``.
+
 The TOML layer is opt-in (``--config PATH``, ``KALTSIT_CONFIG``, or
-``<repo>/config.toml`` if you create one); relative paths in it resolve against the
-project root. Secrets are env-only and are ignored in TOML.
+``config.toml`` in the config folder). Relative paths resolve against the config
+folder. Secrets are env-only and are ignored in TOML.
 """
 
 from __future__ import annotations
@@ -30,8 +35,12 @@ from typing import Any
 
 from kaltsit.utils.errors import ConfigError
 
+#: The repo checkout; only the ``.env.example`` generator writes here.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config.toml"
+#: The user's config folder: ``.env``, ``PERSONA.md``, ``MEMORY.md``.
+CONFIG_HOME = Path.home() / ".config" / "kaltsit"
+#: Default home of the memory files.
+DATA_HOME = Path.home() / ".local" / "share" / "kaltsit"
 CONFIG_PATH_ENV = "KALTSIT_CONFIG"
 
 BRAIN_ENGINES = ("gemma", "claude", "openrouter", "opencode")
@@ -98,7 +107,6 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("brain", "model", "BRAIN_MODEL", "", "str"),
     Setting("brain", "base_url", "BRAIN_BASE_URL", "", "str"),
     Setting("brain", "max_tokens", "BRAIN_MAX_TOKENS", 1024, "int"),
-    Setting("brain", "config_dir", "KALTSIT_CONFIG_DIR", PROJECT_ROOT / "config", "path"),
     Setting("brain", "tool_calls", "BRAIN_TOOL_CALLS", 3, "int"),
     Setting("brain", "reasoning", "BRAIN_REASONING", "default", "str"),
     Setting("brain", "timeout", "BRAIN_TIMEOUT", 60.0, "float"),
@@ -119,7 +127,7 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("discord", "token", "DISCORD_TOKEN", "", "str", secret=True),
     # -- general -----------------------------------------------------------
     Setting("general", "log_level", "LOG_LEVEL", "INFO", "str"),
-    Setting("general", "data_dir", "DATA_DIR", PROJECT_ROOT / "data", "path"),
+    Setting("general", "data_dir", "DATA_DIR", DATA_HOME, "path"),
 )
 
 #: Sections that map to a dataclass. ``general`` maps to Config fields.
@@ -236,7 +244,6 @@ class BrainConfig:
     model: str = ""
     base_url: str = ""
     max_tokens: int = 1024
-    config_dir: Path = PROJECT_ROOT / "config"
     tool_calls: int = 3
     reasoning: str = "default"
     timeout: float = 60.0
@@ -262,6 +269,8 @@ class Config:
     command: CommandConfig
     log_level: str
     data_dir: Path
+    #: Where ``.env``, ``PERSONA.md`` and ``MEMORY.md`` are read from.
+    config_dir: Path = CONFIG_HOME
 
     @property
     def memory_path(self) -> Path:
@@ -284,7 +293,7 @@ class Config:
     ) -> Config:
         values: dict[str, str] = dict(os.environ) if env is None else dict(env)
         if load_env_file:
-            load_dotenv(PROJECT_ROOT / ".env", values)
+            load_dotenv(CONFIG_HOME / ".env", values)
 
         toml_data: dict[str, Any] = {}
         if load_config_file:
@@ -314,6 +323,7 @@ class Config:
             command=CommandConfig(**_section(resolved, "command")),
             log_level=str(resolved[("general", "log_level")]),
             data_dir=resolved[("general", "data_dir")],
+            config_dir=CONFIG_HOME,
         )
 
 
@@ -349,7 +359,7 @@ def default_config() -> Config:
 # --------------------------------------------------------------------------
 def _config_path(env: Mapping[str, str]) -> Path:
     override = str(env.get(CONFIG_PATH_ENV, "")).strip()
-    return Path(override).expanduser() if override else DEFAULT_CONFIG_PATH
+    return Path(override).expanduser() if override else CONFIG_HOME / "config.toml"
 
 
 def _coerce(setting: Setting, raw: Any, origin: str) -> Any:
@@ -380,7 +390,7 @@ def _coerce(setting: Setting, raw: Any, origin: str) -> Any:
             raise ValueError
         if kind == "path":
             candidate = Path(str(raw)).expanduser()
-            return candidate if candidate.is_absolute() else PROJECT_ROOT / candidate
+            return candidate if candidate.is_absolute() else CONFIG_HOME / candidate
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"{label} must be a valid {kind}, got {raw!r} from {origin}") from exc
     raise ConfigError(f"unknown kind {kind!r} for {label}")
@@ -458,7 +468,7 @@ def load_dotenv(path: Path, environ: dict[str, str]) -> dict[str, str]:
 def _toml_value(value: Any) -> str:
     if isinstance(value, Path):
         try:
-            value = value.relative_to(PROJECT_ROOT).as_posix()
+            value = "~/" + value.relative_to(Path.home()).as_posix()
         except ValueError:
             value = str(value)
     if isinstance(value, bool):
@@ -496,7 +506,8 @@ def render_env_example() -> str:
     """A ready-to-copy .env with every override, generated from SETTINGS."""
     lines = [
         "# Kaltsit environment overrides.",
-        "# Generated by `python -m kaltsit.config --write`; copy to .env and edit.",
+        "# Generated by `python -m kaltsit.config --write`. On first run kaltsit",
+        "# writes a copy to ~/.config/kaltsit/.env; edit that one.",
         "",
     ]
     for section in SECTIONS:
@@ -507,14 +518,14 @@ def render_env_example() -> str:
             value = "" if setting.secret else _toml_value(setting.default).strip('"')
             lines.append(f"{setting.env}={value}")
         lines.append("")
-    lines.append("# Optional TOML layer (default: <repo>/config.toml if it exists)")
+    lines.append("# Optional TOML layer (default: ~/.config/kaltsit/config.toml if it exists)")
     lines.append(f"# {CONFIG_PATH_ENV}=config.toml")
     return "\n".join(lines).rstrip() + "\n"
 
 
 def describe(config: Config) -> str:
     """Effective configuration as TOML, with secrets masked."""
-    lines = []
+    lines = [f"# config folder: {config.config_dir}", ""]
     for section in SECTIONS:
         lines.append(f"[{section}]")
         for setting in SETTINGS:
@@ -529,6 +540,21 @@ def describe(config: Config) -> str:
             lines.append(f"{setting.key} = {_toml_value(value)}")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def ensure_config_home() -> Path | None:
+    """Create the config folder with a template ``.env`` on first run.
+
+    Returns the new ``.env`` path, or None when one already exists. The file is
+    private (0600) because the user puts their API keys in it.
+    """
+    env_path = CONFIG_HOME / ".env"
+    if env_path.exists():
+        return None
+    CONFIG_HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+    env_path.touch(mode=0o600)
+    env_path.write_text(render_env_example(), encoding="utf-8")
+    return env_path
 
 
 def write_reference_files(directory: Path | str = PROJECT_ROOT) -> Path:

@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import dataclasses
+import stat
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from kaltsit.config import (
     BRAIN_ENGINES,
+    CONFIG_HOME,
     CONFIG_PATH_ENV,
+    DATA_HOME,
     DATA_SECTIONS,
-    PROJECT_ROOT,
     SECTIONS,
     SETTINGS,
     AudioConfig,
@@ -22,6 +25,7 @@ from kaltsit.config import (
     TtsConfig,
     default_config,
     describe,
+    ensure_config_home,
     load_dotenv,
     render_env_example,
     render_toml,
@@ -79,8 +83,14 @@ class TestOverrides(unittest.TestCase):
         self.assertAlmostEqual(config.audio.idle_timeout, 5.0)
         self.assertAlmostEqual(config.audio.min_speech_duration, 0.3)
 
-    def test_relative_path_resolves_against_project_root(self):
-        self.assertEqual(make({"DATA_DIR": "assets/tmp"}).data_dir, PROJECT_ROOT / "assets" / "tmp")
+    def test_relative_path_resolves_against_the_config_folder(self):
+        self.assertEqual(make({"DATA_DIR": "assets/tmp"}).data_dir, CONFIG_HOME / "assets" / "tmp")
+
+    def test_config_and_data_live_in_the_ubuntu_user_folders(self):
+        config = make({})
+        self.assertEqual(config.config_dir, Path.home() / ".config" / "kaltsit")
+        self.assertEqual(config.data_dir, Path.home() / ".local" / "share" / "kaltsit")
+        self.assertEqual(DATA_HOME, config.data_dir)
 
     def test_absolute_path_is_kept(self):
         self.assertEqual(make({"DATA_DIR": "/tmp/x"}).data_dir, Path("/tmp/x"))
@@ -208,10 +218,9 @@ class TestTomlFile(unittest.TestCase):
         )
         self.assertEqual(config, default_config())
 
-    def test_relative_path_resolves_to_project_root(self):
+    def test_relative_path_resolves_to_the_config_folder(self):
         config = self.load('[general]\ndata_dir = "assets/x"\n')
-        self.assertTrue(config.data_dir.is_absolute())
-        self.assertEqual(config.data_dir.name, "x")
+        self.assertEqual(config.data_dir, CONFIG_HOME / "assets" / "x")
 
     def test_unknown_section_rejected(self):
         with self.assertRaises(ConfigError) as ctx:
@@ -305,6 +314,34 @@ class TestRegistry(unittest.TestCase):
     def test_data_sections_match_brain_engines(self):
         self.assertEqual(tuple(BRAIN_ENGINES), ("gemma", "claude", "openrouter", "opencode"))
         self.assertIn("brain", DATA_SECTIONS)
+
+
+class TestConfigFolder(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp()) / "kaltsit"
+        patcher = mock.patch("kaltsit.config.CONFIG_HOME", self.home)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_first_run_writes_a_private_template_env(self):
+        created = ensure_config_home()
+        self.assertEqual(created, self.home / ".env")
+        self.assertEqual(created.read_text(encoding="utf-8"), render_env_example())
+        self.assertEqual(stat.S_IMODE(created.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(self.home.stat().st_mode), 0o700)
+
+    def test_an_existing_env_is_left_alone(self):
+        self.home.mkdir(parents=True)
+        (self.home / ".env").write_text("BRAIN_ENGINE=opencode\n")
+        self.assertIsNone(ensure_config_home())
+        self.assertEqual((self.home / ".env").read_text(), "BRAIN_ENGINE=opencode\n")
+
+    def test_env_is_read_from_the_config_folder(self):
+        self.home.mkdir(parents=True)
+        (self.home / ".env").write_text("BRAIN_ENGINE=opencode\n")
+        config = Config.from_env({}, load_config_file=False)
+        self.assertEqual(config.brain.engine, "opencode")
+        self.assertEqual(config.config_dir, self.home)
 
 
 class TestGeneratedFiles(unittest.TestCase):

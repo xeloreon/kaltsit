@@ -215,7 +215,7 @@ class KaltsitAgent:
 
 def build_agent(config: Config, engine: str | None = None) -> KaltsitAgent:
     """One Kal'tsit from config: brain, prompts, memory, stores and tools."""
-    prompts = PromptSet(config.brain.config_dir)
+    prompts = PromptSet(config.config_dir)
     for name, source in prompts.sources.items():
         log.info("prompt %s: %s", name, source)
 

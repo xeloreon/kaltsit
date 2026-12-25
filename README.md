@@ -135,12 +135,24 @@ It needs `libopus` (Debian/Ubuntu: `apt install libopus0`), loaded from
 
 ## Configuration
 
-All settings come from the environment and `.env`; every key is listed and
-documented in `.env.example`, generated from the `SETTINGS` table in
-`src/kaltsit/config.py`, so the two can never drift.
+Everything you configure lives in one folder, `~/.config/kaltsit/`, read by both
+the installed binary and `make run`:
+
+| File | What it is |
+|---|---|
+| `.env` | settings and API keys; written from the template on first run (mode 0600) |
+| `PERSONA.md` | who she is; a missing file keeps the packaged one |
+| `MEMORY.md` | standing notes for her; a packaged default tells her to save durable facts as she hears them, your file replaces it, an empty one means no notes |
+
+Every other prompt (reply styles, summary, tool rules) is a packaged `.md` in
+`brain/prompts/` and not configurable. Her memory (`memory.jsonl`, `memory.db`,
+the archive) lives in `~/.local/share/kaltsit/` (`DATA_DIR`); relative paths in
+the config resolve against `~/.config/kaltsit/`.
+
+Every key is listed and documented in `.env.example`, generated from the
+`SETTINGS` table in `src/kaltsit/config.py`, so the two can never drift.
 
 ```bash
-cp .env.example .env                 # every override, already documented
 python -m kaltsit.config --write     # regenerate .env.example
 kaltsit --print-config               # what is actually in effect (secrets masked)
 kaltsit --memory-stats               # turns, message chars, summary chars, file + archive size
@@ -148,8 +160,8 @@ kaltsit --memory-stats               # turns, message chars, summary chars, file
 
 Precedence, highest first: process environment > `.env` > an optional
 `config.toml` > defaults in `config.py`. The TOML layer is opt-in: point
-`KALTSIT_CONFIG` (or `--config PATH`) at a file, or put `config.toml` in the repo
-root. Secrets (`BRAIN_API_KEY`, `STT_API_KEY`, `TTS_API_KEY`, `DISCORD_TOKEN`,
+`KALTSIT_CONFIG` (or `--config PATH`) at a file, or put `config.toml` in
+`~/.config/kaltsit/`. Secrets (`BRAIN_API_KEY`, `STT_API_KEY`, `TTS_API_KEY`, `DISCORD_TOKEN`,
 `KEENABLE_API_KEY`) are env-only either way, and only the selected engine's
 credential is required.
 
@@ -162,7 +174,6 @@ The most-touched keys:
 | `brain.base_url` | empty | env `BRAIN_BASE_URL`; blank uses the engine's default (gemma ngrok tunnel, OpenCode Zen) |
 | `brain.max_tokens` / `brain.timeout` | `1024` / `60.0` | env `BRAIN_MAX_TOKENS`, `BRAIN_TIMEOUT` |
 | `brain.reasoning` | `default` | env `BRAIN_REASONING`; thinking effort, `none` … `max`; `default` sends nothing |
-| `brain.config_dir` | `config` | env `KALTSIT_CONFIG_DIR`; folder for `PERSONA.md` (who she is; a missing file keeps the packaged one) and `MEMORY.md` (standing notes for her; a packaged default tells her to save durable facts as she hears them, your file replaces it, an empty one means no notes), usually outside the repo. Every other prompt (reply styles, summary, tool rules) is a packaged `.md` in `brain/prompts/` and not configurable |
 | `brain.tool_calls` | `3` | env `BRAIN_TOOL_CALLS`; hard cap on tool calls per turn |
 | `brain.api_key` | env only | `BRAIN_API_KEY`; secret |
 | `stt.engine` / `tts.engine` | `elevenlabs` | env `STT_ENGINE`, `TTS_ENGINE`; picks the registered adapter |

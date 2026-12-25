@@ -2,7 +2,7 @@
 
 The text lives only in those files; code asks for a prompt by name
 (``prompts.get("SUMMARY")``). ``PERSONA`` and ``MEMORY`` are configurable: a file
-of the same name in the Kal'tsit config folder (``KALTSIT_CONFIG_DIR``) wins. An
+of the same name in the Kal'tsit config folder (``~/.config/kaltsit``) wins. An
 empty ``MEMORY.md`` there means no standing notes at all.
 """
 
