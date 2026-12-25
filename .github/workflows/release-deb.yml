@@ -1,0 +1,60 @@
+# A v* tag (matching the version in pyproject.toml) builds the .deb and publishes
+# it as a GitHub Release. A manual run builds it and keeps it as a workflow
+# artifact only.
+name: release-deb
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    # The oldest Ubuntu we support: a binary built here runs on every newer one.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10
+
+      - name: Install
+        run: make sync
+
+      - name: Check
+        run: |
+          make lint
+          make typecheck
+          make test
+
+      - name: Tag matches the package version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(.venv/bin/python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "tag $GITHUB_REF_NAME does not match pyproject version $version"
+            exit 1
+          fi
+
+      - name: Build the binary
+        run: make build
+
+      - name: Package the .deb
+        run: |
+          .github/scripts/build-deb.sh
+          cd dist && sha256sum ./*.deb > SHA256SUMS
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kaltsit-deb
+          path: |
+            dist/*.deb
+            dist/SHA256SUMS
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.deb dist/SHA256SUMS --title "Kal'tsit $GITHUB_REF_NAME" --generate-notes

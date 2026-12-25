@@ -204,6 +204,20 @@ make lint        # ruff check + format check
 make typecheck   # pyright
 ```
 
+## Release
+
+Pushing a `v*` tag runs `.github/workflows/release-deb.yml` on Ubuntu 22.04: checks,
+`make build`, then `.github/scripts/build-deb.sh` wraps the binary into
+`kaltsit_<version>_amd64.deb` (depends on `libportaudio2` and `libopus0`) and
+publishes it with a `SHA256SUMS` file as a GitHub Release. The tag must match the
+version in `pyproject.toml` (`v0.2.0` for `0.2.0`). A manual run of the workflow
+builds the same `.deb` as an artifact without publishing.
+
+```bash
+sudo apt install ./kaltsit_0.2.0_amd64.deb
+kaltsit          # first run creates ~/.config/kaltsit/.env; fill it in, run again
+```
+
 ## Layout
 
 ```
