@@ -210,11 +210,11 @@ Pushing a `v*` tag runs `.github/workflows/release-deb.yml` on Ubuntu 22.04: che
 `make build`, then `.github/scripts/build-deb.sh` wraps the binary into
 `kaltsit_<version>_amd64.deb` (depends on `libportaudio2` and `libopus0`) and
 publishes it with a `SHA256SUMS` file as a GitHub Release. The tag must match the
-version in `pyproject.toml` (`v0.2.0` for `0.2.0`). A manual run of the workflow
+version in `pyproject.toml` (`v0.1.0` for `0.1.0`). A manual run of the workflow
 builds the same `.deb` as an artifact without publishing.
 
 ```bash
-sudo apt install ./kaltsit_0.2.0_amd64.deb
+sudo apt install ./kaltsit_0.1.0_amd64.deb
 kaltsit          # first run creates ~/.config/kaltsit/.env; fill it in, run again
 ```
 
