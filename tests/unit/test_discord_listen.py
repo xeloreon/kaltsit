@@ -94,6 +94,14 @@ class TestListener(unittest.TestCase):
         speak(listener, 1.0, 0.2, start=0.0)
         self.assertEqual(listener.ready(3.0), [])
 
+    def test_deafened_listener_hears_nothing_even_after_she_speaks(self):
+        listener = DiscordListener(AUDIO)
+        listener.deafened = True
+        listener.paused = True
+        listener.paused = False  # what a spoken reply does on the way out
+        speak(listener, 1.0, 0.2, start=0.0)
+        self.assertEqual(listener.ready(3.0), [])
+
     def test_only_allowed_users_are_heard(self):
         listener = DiscordListener(AUDIO, allowed={7})
         speak(listener, 1.0, 0.2, start=0.0, user=8)

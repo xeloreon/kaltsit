@@ -113,7 +113,7 @@ class VoiceCall:
 
     @classmethod
     def attach(cls, config: Config, client: Any, agent: Any) -> VoiceCall | None:
-        """Build the call and hand ``join_voice``/``leave_voice`` to the model.
+        """Build the call and hand the call tools (join, leave, deafen) to the model.
 
         A missing STT/TTS key only costs the call, never the text chat.
         """
@@ -137,10 +137,16 @@ class VoiceCall:
             voice,
             start_listening=call._start_listening,
             stop_listening=call.listener.clear,
+            set_hearing=call._set_hearing,
             fallback_channel_id=config.discord.voice_channel_id,
         )
         agent.toolbox.call_control = call.control
         return call
+
+    def _set_hearing(self, on: bool) -> None:
+        self.listener.deafened = not on
+        self.listener.clear()
+        log.info("Discord voice: %s", "hearing" if on else "deafened")
 
     def _start_listening(self) -> None:
         self.listener.clear()
@@ -149,7 +155,12 @@ class VoiceCall:
         log.info("Discord voice: listening")
 
     async def speak(self, text: str) -> None:
-        """Say ``text`` in the call, if she is in one."""
+        """Say a text-chat reply in the call too, if she is in one and not deafened.
+
+        Deafened, she stays silent: the reply already went to the text channel.
+        """
+        if self.listener.deafened:
+            return
         async with self._turn:
             await self._say(text)
 

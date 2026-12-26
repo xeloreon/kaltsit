@@ -62,11 +62,14 @@ class DiscordListener:
         self.audio = audio
         self.allowed = allowed or set()
         self.paused = False  # set while she speaks, so she never answers herself or echoes
+        self.deafened = False  # set by the deafen_self tool; kept apart from ``paused``
         self._buffers: dict[int, UtteranceBuffer] = {}
         self._lock = threading.Lock()
 
     def feed(self, user_id: int, pcm: bytes, now: float) -> None:
-        if self.paused or not pcm or (self.allowed and user_id not in self.allowed):
+        if self.paused or self.deafened or not pcm:
+            return
+        if self.allowed and user_id not in self.allowed:
             return
         with self._lock:
             buffer = self._buffers.setdefault(user_id, UtteranceBuffer(self.audio))

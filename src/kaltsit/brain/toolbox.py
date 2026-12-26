@@ -131,6 +131,12 @@ SHELL_SCHEMAS: list[dict[str, Any]] = [
 CALL_SCHEMAS: list[dict[str, Any]] = [
     _function("join_voice", "Join the Discord voice channel the user is in.", {}),
     _function("leave_voice", "Leave the Discord voice channel.", {}),
+    _function(
+        "deafen_self",
+        "Deafen or undeafen yourself in the Discord voice call. While deafened you hear "
+        "nothing said in the call.",
+        {"on": {"type": "boolean", "description": "true to deafen, false to undeafen"}},
+    ),
 ]
 
 #: A fetched page is simple to ask for twice; the cap keeps the context sane.
@@ -149,9 +155,9 @@ class Toolbox:
     voice call. ``build_agent`` always attaches web, files and shell; a tool group
     whose backend is not attached is simply not offered.
 
-    ``call_control`` is the voice-call controller (``join() -> str``,
-    ``leave() -> str``); only the Discord bot attaches one, so other front ends never
-    see those tools.
+    ``call_control`` is the voice-call controller (``join()``, ``leave()``,
+    ``deafen(on)``, each returning text); only the Discord bot attaches one, so other
+    front ends never see those tools.
     """
 
     def __init__(
@@ -220,6 +226,9 @@ class Toolbox:
         if self.call_control is not None:
             handlers["join_voice"] = lambda _args: self.call_control.join()
             handlers["leave_voice"] = lambda _args: self.call_control.leave()
+            handlers["deafen_self"] = lambda args: self.call_control.deafen(
+                str(args.get("on", True)).lower() not in ("false", "0", "no")
+            )
         if self.files is not None:
             handlers["list_files"] = lambda args: self.files.list(str(args.get("path") or ""))
             handlers["read_file"] = self._read_file

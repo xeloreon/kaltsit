@@ -72,6 +72,7 @@ class FakeChannel:
         self.id = channel_id
         self.name = name
         self.voice_states = {member: object() for member in members}
+        self.guild: FakeGuild | None = None
 
     async def connect(self):
         return FakeVoiceClient(self)
@@ -80,6 +81,12 @@ class FakeChannel:
 class FakeGuild:
     def __init__(self, *channels):
         self.voice_channels = list(channels)
+        self.voice_states: list[dict] = []
+        for channel in channels:
+            channel.guild = self
+
+    async def change_voice_state(self, *, channel, self_mute=False, self_deaf=False):
+        self.voice_states.append({"channel": channel, "self_deaf": self_deaf})
 
 
 class FakeClient:
@@ -107,6 +114,7 @@ class TestCallControl(unittest.TestCase):
             self.voice,
             start_listening=lambda: self.events.append("listen"),
             stop_listening=lambda: self.events.append("stop"),
+            set_hearing=lambda on: self.events.append("hear" if on else "deaf"),
             fallback_channel_id=2,
         )
 
@@ -152,7 +160,7 @@ class TestCallControl(unittest.TestCase):
         self.control.requester = 42
         self.assertEqual(self.from_worker(self.control.join), "joined lounge")
         self.assertTrue(old.disconnected)
-        self.assertEqual(self.events, ["listen", "stop", "listen"])
+        self.assertEqual(self.events, ["listen", "stop", "hear", "listen"])
 
     def test_leave_stops_recording_and_disconnects(self):
         self.control.requester = 42
@@ -165,6 +173,34 @@ class TestCallControl(unittest.TestCase):
 
     def test_leave_when_not_in_a_call(self):
         self.assertEqual(self.from_worker(self.control.leave), "not in a voice channel")
+
+    def test_deafen_sets_the_icon_in_the_same_channel_and_stops_hearing(self):
+        self.control.requester = 42
+        self.from_worker(self.control.join)
+        self.assertIn("deafened", self.from_worker(lambda: self.control.deafen(True)))
+        self.assertIn("undeafened", self.from_worker(lambda: self.control.deafen(False)))
+        guild = self.lounge.guild
+        assert guild is not None
+        self.assertEqual(
+            guild.voice_states,
+            [
+                {"channel": self.lounge, "self_deaf": True},
+                {"channel": self.lounge, "self_deaf": False},
+            ],
+        )
+        self.assertEqual(self.events, ["listen", "deaf", "hear"])
+        self.assertIs(self.voice.channel, self.lounge)
+
+    def test_deafen_outside_a_call_is_an_error(self):
+        self.assertIn("error", self.from_worker(lambda: self.control.deafen(True)))
+        self.assertEqual(self.events, [])
+
+    def test_leaving_clears_deafen(self):
+        self.control.requester = 42
+        self.from_worker(self.control.join)
+        self.from_worker(lambda: self.control.deafen(True))
+        self.from_worker(self.control.leave)
+        self.assertEqual(self.events, ["listen", "deaf", "stop", "hear"])
 
     def test_before_the_bot_is_ready(self):
         self.assertIn("not ready", self.control.join())

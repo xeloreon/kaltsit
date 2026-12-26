@@ -56,6 +56,30 @@ def voice_call(stt, agent):
     return call
 
 
+class FakeVoice:
+    def __init__(self):
+        self.voice_client = object()
+        self.spoken: list[str] = []
+
+    async def speak(self, text):
+        self.spoken.append(text)
+
+
+class TestSpeakChatReplies(unittest.TestCase):
+    def setUp(self):
+        self.voice = FakeVoice()
+        self.call = VoiceCall(FakeAgent(), self.voice, DiscordListener(AUDIO_CONFIG), FakeStt())  # type: ignore[arg-type]
+
+    def test_a_chat_reply_is_also_spoken_in_the_call(self):
+        asyncio.run(self.call.speak("hi"))
+        self.assertEqual(self.voice.spoken, ["hi"])
+
+    def test_deafened_she_stays_silent(self):
+        self.call.listener.deafened = True
+        asyncio.run(self.call.speak("hi"))
+        self.assertEqual(self.voice.spoken, [])
+
+
 class TestAnswer(unittest.TestCase):
     def test_a_normal_turn_reaches_the_agent(self):
         agent = FakeAgent()

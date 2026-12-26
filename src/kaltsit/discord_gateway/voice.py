@@ -86,6 +86,11 @@ class DiscordVoice:
         while self.voice_client.is_playing():
             await asyncio.sleep(0.1)
 
+    async def set_deafened(self, on: bool) -> None:
+        """Show (or clear) her deafen icon; the channel must be passed or she disconnects."""
+        channel = self.voice_client.channel
+        await channel.guild.change_voice_state(channel=channel, self_deaf=on)
+
     async def leave(self) -> None:
         if self.voice_client is None:
             return
@@ -97,7 +102,7 @@ class DiscordVoice:
 
 
 class CallControl:
-    """What ``join_voice`` / ``leave_voice`` run.
+    """What ``join_voice`` / ``leave_voice`` / ``deafen_self`` run.
 
     Tool calls execute on a worker thread (the brain call is off the event loop), so
     each method hands its coroutine to the bot's loop and waits for the answer.
@@ -110,12 +115,14 @@ class CallControl:
         voice: DiscordVoice,
         start_listening: Callable[[], None],
         stop_listening: Callable[[], None],
+        set_hearing: Callable[[bool], None],
         fallback_channel_id: int = 0,
     ) -> None:
         self.client = client
         self.voice = voice
         self.start_listening = start_listening
         self.stop_listening = stop_listening
+        self.set_hearing = set_hearing
         self.fallback_channel_id = fallback_channel_id
         self.requester = 0
         self.loop: asyncio.AbstractEventLoop | None = None
@@ -125,6 +132,9 @@ class CallControl:
 
     def leave(self) -> str:
         return self._on_loop(self._leave())
+
+    def deafen(self, on: bool) -> str:
+        return self._on_loop(self._deafen(on))
 
     def _on_loop(self, coro: Coroutine[Any, Any, str]) -> str:
         if self.loop is None:
@@ -155,5 +165,15 @@ class CallControl:
         if current is None:
             return "not in a voice channel"
         self.stop_listening()
+        self.set_hearing(True)
         await self.voice.leave()
         return f"left {current.name}"
+
+    async def _deafen(self, on: bool) -> str:
+        if self.voice.channel is None:
+            return "error: not in a voice channel"
+        await self.voice.set_deafened(on)
+        self.set_hearing(not on)
+        if on:
+            return "deafened: no longer hearing the call (undeafen can be asked in text)"
+        return "undeafened: hearing the call again"

@@ -145,6 +145,10 @@ class FakeCall:
         self.calls.append("leave")
         return "left lounge"
 
+    def deafen(self, on):
+        self.calls.append(f"deafen {on}")
+        return "deafened" if on else "undeafened"
+
 
 class TestCallTools(Stores):
     @staticmethod
@@ -154,7 +158,9 @@ class TestCallTools(Stores):
     def test_call_tools_only_when_a_call_is_attached(self):
         self.assertNotIn("join_voice", self.names(self.box.schemas()))
         self.box.call_control = FakeCall()
-        self.assertLessEqual({"join_voice", "leave_voice"}, self.names(self.box.schemas()))
+        self.assertLessEqual(
+            {"join_voice", "leave_voice", "deafen_self"}, self.names(self.box.schemas())
+        )
 
     def test_without_a_call_the_tools_are_unknown(self):
         self.assertIn("unknown tool", self.box.call("join_voice", "{}"))
@@ -165,6 +171,14 @@ class TestCallTools(Stores):
         self.assertEqual(self.box.call("join_voice", "{}"), "joined lounge")
         self.assertEqual(self.box.call("leave_voice", ""), "left lounge")
         self.assertEqual(fake.calls, ["join", "leave"])
+
+    def test_deafen_reads_on_as_a_flag(self):
+        fake = FakeCall()
+        self.box.call_control = fake
+        self.assertEqual(self.box.call("deafen_self", '{"on": true}'), "deafened")
+        self.assertEqual(self.box.call("deafen_self", '{"on": false}'), "undeafened")
+        self.assertEqual(self.box.call("deafen_self", '{"on": "false"}'), "undeafened")
+        self.assertEqual(fake.calls, ["deafen True", "deafen False", "deafen False"])
 
 
 class FakeShell:
