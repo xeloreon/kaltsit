@@ -19,6 +19,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from kaltsit.utils.env import clean_env
+
 log = logging.getLogger(__name__)
 
 #: Takes the command, returns True to run it. May block while a human decides.
@@ -73,6 +75,7 @@ class ShellRunner:
             text=True,
             errors="replace",
             start_new_session=True,  # its own process group, so a timeout kills children too
+            env=clean_env(),  # system tools must not load the frozen bundle's libraries
         )
         try:
             output, _ = proc.communicate(timeout=self.timeout)

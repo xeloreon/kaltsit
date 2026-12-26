@@ -21,6 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from kaltsit import __version__, processes
+from kaltsit.utils.env import clean_env
 
 REPO = "xeloreon/kaltsit"
 LATEST_RELEASE = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -109,7 +110,7 @@ def _apt_install(deb: Path) -> int:
     command = ["apt", "install", "-y", str(deb)]
     if os.geteuid() != 0:
         command.insert(0, "sudo")
-    return subprocess.run(command).returncode
+    return subprocess.run(command, env=clean_env()).returncode
 
 
 def _get(url: str) -> bytes:
