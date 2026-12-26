@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import fcntl
 import logging
+import shlex
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -20,10 +21,12 @@ from kaltsit.brain.memory import ConversationMemory
 from kaltsit.brain.prompts import PromptSet
 from kaltsit.brain.providers import build_brain
 from kaltsit.brain.shell import ShellRunner
+from kaltsit.brain.skills import SkillLibrary
 from kaltsit.brain.store import TurnStore
 from kaltsit.brain.toolbox import Toolbox
 from kaltsit.brain.topics import TopicStore
 from kaltsit.config import Config
+from kaltsit.gateways import self_command
 from kaltsit.utils.errors import ProviderError
 
 log = logging.getLogger(__name__)
@@ -200,6 +203,9 @@ class KaltsitAgent:
 
         if self.toolbox is not None and self.tools_on:
             parts.append(self.prompts.get("TOOL_RULES"))
+            if self.toolbox.skills is not None and self.toolbox.skills.index():
+                lines = [f"- {s.name}: {s.description}" for s in self.toolbox.skills.index()]
+                parts.append("\n".join([self.prompts.get("SKILLS_HEADING"), *lines]))
 
         # The query is the raw user turn, so this line answers "why did it miss?".
         log.info(
@@ -270,6 +276,9 @@ def build_agent(config: Config, engine: str | None = None) -> KaltsitAgent:
     log.info("shell commands: %s", config.command.approval)
     files = FileReader(config.files.root_paths())
     log.info("file tools: %s", ", ".join(str(r) for r in files.roots))
+    # Skills tell her how to run herself; that differs between the .deb and a checkout.
+    skills = SkillLibrary(values={"kaltsit": shlex.join(self_command())})
+    log.info("skills: %s", ", ".join(s.name for s in skills.index()))
 
     topics, facts = TopicStore(config.memory_db), FactStore(config.memory_db)
     return KaltsitAgent(
@@ -279,7 +288,7 @@ def build_agent(config: Config, engine: str | None = None) -> KaltsitAgent:
         topics=topics,
         facts=facts,
         summary_at_chars=config.memory.summary_at_chars,
-        toolbox=Toolbox(topics, facts, web, shell=shell, files=files),
+        toolbox=Toolbox(topics, facts, web, shell=shell, files=files, skills=skills),
         max_tool_calls=config.brain.tool_calls,
         prompts=prompts,
     )

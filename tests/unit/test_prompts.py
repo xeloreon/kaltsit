@@ -15,6 +15,7 @@ PACKAGED = {
     "HISTORY_NOTE",
     "MEMORY",
     "MEMORY_HEADING",
+    "SKILLS_HEADING",
     "SUMMARY",
     "VOICE_RESPONSE",
     "CHAT_RESPONSE",
@@ -51,7 +52,14 @@ class TestPackagedFiles(unittest.TestCase):
 
     def test_tool_rules_is_one_file_covering_every_tool(self):
         rules = prompts.packaged("TOOL_RULES")
-        for tool in ("search_facts", "web_search", "list_files", "run_command", "join_voice"):
+        for tool in (
+            "search_facts",
+            "web_search",
+            "list_files",
+            "run_command",
+            "join_voice",
+            "read_skill",
+        ):
             self.assertIn(tool, rules)
 
 

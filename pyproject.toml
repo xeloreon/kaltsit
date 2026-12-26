@@ -62,6 +62,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "kaltsit.brain.prompts" = ["*.md"]
+"kaltsit.brain.skills" = ["*/*.md", "*/*/*.md"]
 
 [tool.ruff]
 line-length = 100

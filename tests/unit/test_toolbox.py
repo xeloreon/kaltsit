@@ -309,6 +309,17 @@ class TestToolLoop(Stores):
         self.assertNotIn("Earlier topic", prompt)
         self.assertIn("injected=False", "\n".join(logs.output))
 
+    def test_skills_are_indexed_in_the_prompt_and_loaded_by_tool(self):
+        from kaltsit.brain.skills import SkillLibrary
+
+        self.box.skills = SkillLibrary(values={"kaltsit": "kaltsit"})
+        self.assertIn("read_skill", [s["function"]["name"] for s in self.box.schemas()])
+        system = self.agent(ToolBrain([]))._system_for("hi")
+        self.assertIn(prompts.packaged("SKILLS_HEADING"), system)
+        self.assertIn("- self: Use when the user asks about you yourself", system)
+        self.assertNotIn("## Your logs", system)  # the body only comes through read_skill
+        self.assertIn("## Your logs", self.box.call("read_skill", '{"name": "self"}'))
+
     def test_tool_instructions_are_a_separate_block(self):
         brain = ToolBrain([Completion(text="ok")])
         system = self.agent(brain)._system_for("hi")

@@ -128,6 +128,18 @@ SHELL_SCHEMAS: list[dict[str, Any]] = [
     ),
 ]
 
+SKILL_SCHEMAS: list[dict[str, Any]] = [
+    _function(
+        "read_skill",
+        "Load one of your skills (a guide listed in your instructions) by name. "
+        "Pass file to open another file the skill points to.",
+        {
+            "name": {"type": "string", "description": "the skill's name"},
+            "file": {"type": "string", "description": "optional: a file inside the skill"},
+        },
+    ),
+]
+
 CALL_SCHEMAS: list[dict[str, Any]] = [
     _function("join_voice", "Join the Discord voice channel the user is in.", {}),
     _function("leave_voice", "Leave the Discord voice channel.", {}),
@@ -168,6 +180,7 @@ class Toolbox:
         call_control: Any = None,
         shell: Any = None,
         files: Any = None,
+        skills: Any = None,
     ) -> None:
         self.topics = topics
         self.facts = facts
@@ -175,6 +188,7 @@ class Toolbox:
         self.call_control = call_control
         self.shell = shell
         self.files = files
+        self.skills = skills
 
     def schemas(self) -> list[dict[str, Any]]:
         schemas = list(SCHEMAS)
@@ -186,6 +200,8 @@ class Toolbox:
             schemas += FILE_SCHEMAS
         if self.shell is not None:
             schemas += SHELL_SCHEMAS
+        if self.skills is not None:
+            schemas += SKILL_SCHEMAS
         return schemas
 
     def call(self, name: str, arguments: str, *, source: str = "model") -> str:
@@ -237,6 +253,10 @@ class Toolbox:
             )
         if self.shell is not None:
             handlers["run_command"] = lambda args: self.shell.run(str(args.get("command") or ""))
+        if self.skills is not None:
+            handlers["read_skill"] = lambda args: self.skills.read(
+                str(args.get("name") or ""), str(args.get("file") or "SKILL.md")
+            )
         return handlers
 
     def _memory_handlers(self) -> dict[str, Any]:
