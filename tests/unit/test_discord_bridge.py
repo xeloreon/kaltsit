@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from kaltsit.brain.interrupts import TurnControl
 from kaltsit.config import DiscordConfig
 from kaltsit.discord_gateway.bridge import MAX_MESSAGE, ChatBridge, split_message
 
@@ -13,7 +14,7 @@ class FakeAgent:
         self.reply_text = reply
         self.calls: list[tuple[str, str]] = []
 
-    def respond(self, text, *, source="chat"):
+    def respond(self, text, *, source="chat", control=None):
         self.calls.append((text, source))
         return self.reply_text
 
@@ -74,7 +75,7 @@ class TestAccepts(unittest.TestCase):
 class TestReply(unittest.TestCase):
     def test_reply_uses_the_chat_style_and_splits(self):
         agent = FakeAgent(reply="y" * (MAX_MESSAGE + 50))
-        chunks = ChatBridge(agent, DiscordConfig()).reply("hello")
+        chunks = ChatBridge(agent, DiscordConfig()).reply("hello", TurnControl())
         self.assertEqual(agent.calls, [("hello", "chat")])
         self.assertEqual(len(chunks), 2)
         self.assertTrue(all(len(chunk) <= MAX_MESSAGE for chunk in chunks))

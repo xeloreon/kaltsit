@@ -60,14 +60,22 @@ class DiscordVoice:
         """Synthesize and play ``text``; a no-op when the bot is not in a channel."""
         if self.voice_client is None or not text.strip():
             return
-        pcm = b"".join(await asyncio.to_thread(self._render, text))
-        if pcm:
-            await self._play(pcm)
+        await self.play(await self.render(text))
+
+    async def render(self, text: str) -> bytes:
+        return b"".join(await asyncio.to_thread(self._render, text))
 
     def _render(self, text: str) -> list[bytes]:
         return [pcm_for_discord(audio, rate) for audio, rate in self.tts.stream(text)]
 
-    async def _play(self, pcm: bytes) -> None:
+    def stop(self) -> None:
+        """Cut off what she is saying; ``play`` then returns."""
+        if self.voice_client is not None and self.voice_client.is_playing():
+            self.voice_client.stop()
+
+    async def play(self, pcm: bytes) -> None:
+        if self.voice_client is None or not pcm:
+            return
         import discord  # pyright: ignore[reportMissingImports]
         from discord.opus import is_loaded, load_opus
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from kaltsit.brain.interrupts import TurnControl
 from kaltsit.config import DiscordConfig
 
 #: Discord rejects anything longer; splitting is the transport's limit, not ours.
@@ -16,7 +17,9 @@ MAX_MESSAGE = 2000
 class Responder(Protocol):
     """What the bridge needs from the agent: one text turn."""
 
-    def respond(self, user_text: str, *, source: str = "chat") -> str: ...
+    def respond(
+        self, user_text: str, *, source: str = "chat", control: TurnControl | None = None
+    ) -> str: ...
 
 
 def split_message(text: str, limit: int = MAX_MESSAGE) -> list[str]:
@@ -64,6 +67,6 @@ class ChatBridge:
         # Without a configured channel the bot stays out of guilds entirely.
         return bool(self.channel_id) and channel_id == self.channel_id
 
-    def reply(self, text: str) -> list[str]:
-        """One brain turn, split for the transport."""
-        return split_message(self.agent.respond(text, source="chat"))
+    def reply(self, text: str, control: TurnControl) -> list[str]:
+        """One brain turn, split for the transport; a follow-up may cancel it."""
+        return split_message(self.agent.respond(text, source="chat", control=control))

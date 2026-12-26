@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import unittest
 from types import SimpleNamespace
 
 import numpy as np
 
+from kaltsit.brain.interrupts import TurnInterrupted
 from kaltsit.config import AudioConfig
 from kaltsit.discord_gateway.bot import VoiceCall, log_loop_end
 from kaltsit.discord_gateway.listen import DiscordListener
@@ -43,10 +45,12 @@ class FakeAgent:
         self.error = error
         self.heard: list[str] = []
 
-    def respond(self, text, *, source):
+    def respond(self, text, *, source, control=None, deliver=None):
         if self.error:
             raise self.error
         self.heard.append(text)
+        if deliver is not None:
+            deliver("noted")
         return "noted"
 
 
@@ -61,8 +65,11 @@ class FakeVoice:
         self.voice_client = object()
         self.spoken: list[str] = []
 
-    async def speak(self, text):
-        self.spoken.append(text)
+    async def render(self, text):
+        return text
+
+    async def play(self, pcm):
+        self.spoken.append(pcm)
 
 
 class TestSpeakChatReplies(unittest.TestCase):
@@ -78,6 +85,73 @@ class TestSpeakChatReplies(unittest.TestCase):
         self.call.listener.deafened = True
         asyncio.run(self.call.speak("hi"))
         self.assertEqual(self.voice.spoken, [])
+
+
+class SlowAgent:
+    """Holds each turn until it is cancelled or released, like a model mid-call."""
+
+    def __init__(self):
+        self.started = threading.Event()
+        self.release = threading.Event()
+        self.answered: list[str] = []
+        self.dropped: list[str] = []
+
+    def respond(self, text, *, source, control, deliver):
+        self.started.set()
+        while not self.release.wait(0.01):
+            if control.cancelled:
+                self.dropped.append(text)
+                raise TurnInterrupted
+        control.commit()
+        self.answered.append(text)
+        return "ok"
+
+
+class SeqStt:
+    def __init__(self, *results):
+        self.results = list(results)
+
+    def transcribe(self, audio, sampling_rate):
+        return self.results.pop(0)
+
+
+class TestInterruptMode(unittest.TestCase):
+    def test_a_follow_up_drops_the_reply_in_progress_and_answers_both(self):
+        agent = SlowAgent()
+        call = voice_call(SeqStt("weather in Jakarta?", "and Bandung too"), agent)
+
+        async def main():
+            first = asyncio.create_task(call.answer(7, ONE_SECOND))
+            await asyncio.to_thread(agent.started.wait, 5)
+            second = asyncio.create_task(call.answer(7, ONE_SECOND))
+            while not agent.dropped:
+                await asyncio.sleep(0.01)
+            agent.release.set()
+            await asyncio.gather(first, second)
+
+        asyncio.run(main())
+        self.assertEqual(agent.dropped, ["weather in Jakarta?"])
+        self.assertEqual(agent.answered, ["weather in Jakarta?\nand Bandung too"])
+
+    def test_cutting_in_stops_her_mid_sentence(self):
+        call = voice_call(FakeStt(), FakeAgent())
+        stopped = []
+        call.voice.stop = lambda: stopped.append(True)  # type: ignore[method-assign]
+        turn = call.turns.begin(7, "tell me a story")
+        call._speaking = turn
+        call.interrupt(7)
+        call.interrupt(7)  # still talking on the next poll
+        self.assertEqual(stopped, [True])
+        assert turn is not None
+        self.assertTrue(turn.control.cancelled)
+
+    def test_someone_else_talking_does_not_cut_her_off(self):
+        call = voice_call(FakeStt(), FakeAgent())
+        stopped = []
+        call.voice.stop = lambda: stopped.append(True)  # type: ignore[method-assign]
+        call._speaking = call.turns.begin(7, "tell me a story")
+        call.interrupt(8)
+        self.assertEqual(stopped, [])
 
 
 class TestAnswer(unittest.TestCase):

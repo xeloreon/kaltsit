@@ -14,6 +14,7 @@ import time
 from typing import Any
 
 from kaltsit.brain.agent import build_agent
+from kaltsit.brain.interrupts import Interrupts, Turn, TurnInterrupted
 from kaltsit.brain.shell import with_approver
 from kaltsit.config import Config
 from kaltsit.discord_gateway.approval import ApprovalDesk
@@ -44,6 +45,8 @@ def build_client(config: Config, agent: Any = None):
     client = discord.Client(intents=intents)
     call = VoiceCall.attach(config, client, agent)
     desk = ApprovalDesk(client, config.command.approver_id)
+    # Per channel and author: a follow-up message replaces the reply still in progress.
+    texts = Interrupts("Discord text")
     shell = getattr(agent.toolbox, "shell", None)
     if shell is not None:
         # Turns with no approver of their own (voice, /call) ask in a DM.
@@ -74,6 +77,10 @@ def build_client(config: Config, agent: Any = None):
         log.info("Discord: %s said %r", message.author.display_name, message.content[:80])
         if call is not None:
             call.control.requester = message.author.id
+        key = (message.channel.id, message.author.id)
+        turn = texts.begin(key, message.content)
+        if turn is None:
+            return
         try:
             # The brain call blocks; keep the event loop free for heartbeats.
             async with message.channel.typing():
@@ -81,11 +88,16 @@ def build_client(config: Config, agent: Any = None):
                     message.channel, is_dm=message.guild is None, author_id=message.author.id
                 )
                 chunks = await asyncio.to_thread(
-                    with_approver, desk.approver(where), bridge.reply, message.content
+                    with_approver, desk.approver(where), bridge.reply, turn.text, turn.control
                 )
+        except TurnInterrupted:
+            log.info("Discord: reply to %s dropped for a follow-up", message.author.display_name)
+            return
         except KaltsitError as exc:
             await message.channel.send(f"error: {exc}")
             return
+        finally:
+            texts.end(key, turn)
         for chunk in chunks:
             await message.channel.send(chunk)
         if call is not None:
@@ -97,8 +109,8 @@ def build_client(config: Config, agent: Any = None):
 class VoiceCall:
     """The voice call: hears utterances, answers through the agent, speaks back.
 
-    One lock covers every spoken turn (heard speech and echoed text replies), so
-    she never talks over herself.
+    One lock covers all her speech (spoken turns and echoed text replies), so she
+    never talks over herself; the agent runs the turns themselves one at a time.
     """
 
     def __init__(
@@ -109,7 +121,12 @@ class VoiceCall:
         self.listener = listener
         self.stt = stt
         self.control: CallControl  # set by attach(); needs the client
-        self._turn = asyncio.Lock()
+        self._turn = asyncio.Lock()  # speaking: she never talks over herself
+        self.turns = Interrupts(
+            "Discord voice"
+        )  # per speaker: a follow-up replaces the reply in progress
+        self._speaking: Turn | None = None
+        self._answers: set[asyncio.Task[None]] = set()
 
     @classmethod
     def attach(cls, config: Config, client: Any, agent: Any) -> VoiceCall | None:
@@ -164,55 +181,94 @@ class VoiceCall:
         async with self._turn:
             await self._say(text)
 
-    async def _say(self, text: str) -> None:
-        """Speak with the ears closed, so she never hears herself."""
+    async def _say(self, text: str, turn: Turn | None = None) -> None:
+        """Speak ``text``; a follow-up that cancels ``turn`` cuts it off."""
         if self.voice.voice_client is None:
             return
-        self.listener.paused = True
-        self.listener.clear()
+        pcm = await self.voice.render(text)
+        if turn is not None and turn.control.cancelled:
+            return
+        self._speaking = turn
         try:
-            await self.voice.speak(text)
+            await self.voice.play(pcm)
         finally:
-            self.listener.clear()
-            self.listener.paused = False
+            self._speaking = None
 
     async def answer(self, user_id: int, audio: Any) -> None:
-        """One spoken turn. A failure costs this reply only, never the call."""
-        stage, heard = "transcribe", ""
+        """One spoken turn. A failure costs this reply only, never the call.
+
+        Interrupt mode: the reply is spoken before the turn is recorded, so a
+        follow-up from the same person (see ``listen_loop``) drops it, spoken or not,
+        and the next turn answers both.
+        """
+        stage, heard, turn = "transcribe", "", None
         context = f"user={user_id} audio={len(audio) / DISCORD_RATE:.1f}s"
-        async with self._turn:
-            try:
-                heard = await asyncio.to_thread(self.stt.transcribe, audio, DISCORD_RATE)
-                heard = (heard or "").strip()
-                if not heard:
-                    return
+        loop = asyncio.get_running_loop()
+
+        def deliver(reply: str) -> None:  # on the agent's thread, inside the turn
+            nonlocal stage
+            stage = "speak"
+            asyncio.run_coroutine_threadsafe(self._speak_turn(reply, turn), loop).result()
+
+        try:
+            heard = await asyncio.to_thread(self.stt.transcribe, audio, DISCORD_RATE)
+            heard = (heard or "").strip()
+            if heard:
                 log.info("Discord voice: heard %s: %r", user_id, heard[:120])
-                self.control.requester = user_id
-                stage = "respond"
-                reply = await asyncio.to_thread(self.agent.respond, heard, source="voice")
-                stage = "speak"
-                await self._say(reply)
-            except KaltsitError as exc:
-                log.warning(
-                    "Discord voice: turn failed at %s (%s heard=%r): %s",
-                    stage,
-                    context,
-                    heard[:80],
-                    exc,
-                )
-            except Exception:
-                log.exception(
-                    "Discord voice: unexpected error at %s (%s heard=%r); still listening",
-                    stage,
-                    context,
-                    heard[:80],
-                )
+            turn = self.turns.begin(user_id, heard)
+            if turn is None:
+                return
+            self.control.requester = user_id
+            stage = "respond"
+            await asyncio.to_thread(
+                self.agent.respond,
+                turn.text,
+                source="voice",
+                control=turn.control,
+                deliver=deliver,
+            )
+        except TurnInterrupted:
+            log.info("Discord voice: reply to %s dropped for a follow-up", user_id)
+        except KaltsitError as exc:
+            log.warning(
+                "Discord voice: turn failed at %s (%s heard=%r): %s",
+                stage,
+                context,
+                heard[:80],
+                exc,
+            )
+        except Exception:
+            log.exception(
+                "Discord voice: unexpected error at %s (%s heard=%r); still listening",
+                stage,
+                context,
+                heard[:80],
+            )
+        finally:
+            if turn is not None:
+                self.turns.end(user_id, turn)
+
+    async def _speak_turn(self, reply: str, turn: Turn | None) -> None:
+        async with self._turn:
+            await self._say(reply, turn)
+
+    def interrupt(self, user_id: int) -> None:
+        """They started talking: cancel their turn in progress and stop her mid-sentence."""
+        turn = self.turns.interrupt(user_id)
+        if turn is not None and self._speaking is turn:
+            self.voice.stop()
 
     async def listen_loop(self) -> None:
         while True:
             await asyncio.sleep(0.2)
+            for user_id in self.listener.talking(self.listener.audio.min_speech_duration):
+                self.interrupt(user_id)
             for user_id, audio in self.listener.ready(time.monotonic()):
-                await self.answer(user_id, audio)
+                # Each utterance is its own task, so a follow-up is heard while a
+                # reply is still being worked on; the agent runs turns one at a time.
+                task = asyncio.create_task(self.answer(user_id, audio))
+                self._answers.add(task)
+                task.add_done_callback(self._answers.discard)
 
 
 def log_loop_end(task: asyncio.Task[Any]) -> None:

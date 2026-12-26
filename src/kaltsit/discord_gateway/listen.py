@@ -61,13 +61,14 @@ class DiscordListener:
     def __init__(self, audio: AudioConfig, allowed: set[int] | None = None) -> None:
         self.audio = audio
         self.allowed = allowed or set()
-        self.paused = False  # set while she speaks, so she never answers herself or echoes
-        self.deafened = False  # set by the deafen_self tool; kept apart from ``paused``
+        # Set by the deafen_self tool. She keeps listening while she speaks, so a
+        # follow-up can cut her off; Discord never sends her her own voice.
+        self.deafened = False
         self._buffers: dict[int, UtteranceBuffer] = {}
         self._lock = threading.Lock()
 
     def feed(self, user_id: int, pcm: bytes, now: float) -> None:
-        if self.paused or self.deafened or not pcm:
+        if self.deafened or not pcm:
             return
         if self.allowed and user_id not in self.allowed:
             return
@@ -79,6 +80,11 @@ class DiscordListener:
         with self._lock:
             done = [(uid, b.pop_if_done(now)) for uid, b in self._buffers.items()]
         return [(uid, audio) for uid, audio in done if audio is not None]
+
+    def talking(self, min_voiced: float) -> list[int]:
+        """Who is talking right now, past ``min_voiced`` seconds of speech (no coughs)."""
+        with self._lock:
+            return [uid for uid, b in self._buffers.items() if b.voiced_seconds >= min_voiced]
 
     def clear(self) -> None:
         with self._lock:

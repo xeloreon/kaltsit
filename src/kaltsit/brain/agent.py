@@ -10,12 +10,13 @@ import fcntl
 import logging
 import shlex
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 from kaltsit.brain.base import Brain, Message
 from kaltsit.brain.compact import compact
 from kaltsit.brain.files import FileReader
+from kaltsit.brain.interrupts import TurnControl, TurnInterrupted
 from kaltsit.brain.knowledge import FactStore
 from kaltsit.brain.memory import ConversationMemory
 from kaltsit.brain.prompts import PromptSet
@@ -79,16 +80,30 @@ class KaltsitAgent:
         """
         return self.toolbox is not None and self.brain.supports_tools
 
-    def respond(self, user_text: str, *, source: str = "chat") -> str:
+    def respond(
+        self,
+        user_text: str,
+        *,
+        source: str = "chat",
+        control: TurnControl | None = None,
+        deliver: Callable[[str], None] | None = None,
+    ) -> str:
         """Generate a reply, recording the turn only if it succeeded.
 
         ``source`` picks the style prompt: ``voice`` for spoken turns, ``chat``
         for anything read on a screen. Safe to call from several threads and
         several processes; turns run one at a time.
+
+        With ``control`` (interrupt mode) the turn stops at the next step once a
+        follow-up cancels it, raising ``TurnInterrupted`` and recording nothing.
+        ``deliver`` runs before the turn is recorded (a call speaks the reply
+        there), so a reply cut off mid-sentence is never saved either.
         """
+        control = control or TurnControl()
         with self._turn, self._file_lock():
+            control.check()
             self._reload_history()
-            return self._respond(user_text, source)
+            return self._respond(user_text, source, control, deliver)
 
     @contextmanager
     def _file_lock(self) -> Iterator[None]:
@@ -114,7 +129,13 @@ class KaltsitAgent:
             fresh.add(user, reply)
         self.memory = fresh
 
-    def _respond(self, user_text: str, source: str) -> str:
+    def _respond(
+        self,
+        user_text: str,
+        source: str,
+        control: TurnControl,
+        deliver: Callable[[str], None] | None,
+    ) -> str:
         text = (user_text or "").strip()
         if not text:
             raise ProviderError("cannot respond to empty input")
@@ -126,19 +147,28 @@ class KaltsitAgent:
         messages.append({"role": "system", "content": self.prompts.get("HISTORY_NOTE")})
         messages.append({"role": "user", "content": text})
 
-        # Log the user turn first: a failed generation is still part of the dialogue.
-        self._record("user", text)
-        reply = self._run(messages)
-        reply = (reply or "").strip()
-        if not reply:
-            raise ProviderError(f"{self.brain.name} returned an empty response")
+        try:
+            reply = (self._run(messages, control) or "").strip()
+            if not reply:
+                raise ProviderError(f"{self.brain.name} returned an empty response")
+            control.check()
+            if deliver is not None:
+                deliver(reply)
+            control.commit()
+        except TurnInterrupted:
+            raise
+        except Exception:
+            # A failed generation is still part of the dialogue; an interrupted one is not.
+            self._record("user", text)
+            raise
 
+        self._record("user", text)
         self._record("assistant", reply)
         self.memory.add(text, reply)
         self._maybe_compact()
         return reply
 
-    def _run(self, messages: list[Message]) -> str:
+    def _run(self, messages: list[Message], control: TurnControl) -> str:
         """One model call, or a capped tool loop when tools are enabled."""
         if not self.tools_on:
             return self.brain.generate(messages)
@@ -148,7 +178,9 @@ class KaltsitAgent:
         used = 0
         history = list(messages)
         while True:
+            control.check()
             result = self.brain.complete(history, tools=tools)
+            control.check()
             if not result.tool_calls:
                 return result.text
             if used >= self.max_tool_calls:
@@ -175,6 +207,7 @@ class KaltsitAgent:
                 }
             )
             for call in result.tool_calls:
+                control.check()
                 output = self.toolbox.call(call.name, call.arguments, source="model")
                 history.append({"role": "tool", "tool_call_id": call.id, "content": output})
                 used += 1

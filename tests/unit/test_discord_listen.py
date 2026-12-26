@@ -88,19 +88,17 @@ class TestListener(unittest.TestCase):
         speak(listener, 1.0, 0.2, start=0.0, user=2)
         self.assertEqual(sorted(uid for uid, _ in listener.ready(3.0)), [1, 2])
 
-    def test_paused_listener_hears_nothing(self):
+    def test_deafened_listener_hears_nothing(self):
         listener = DiscordListener(AUDIO)
-        listener.paused = True
+        listener.deafened = True
         speak(listener, 1.0, 0.2, start=0.0)
         self.assertEqual(listener.ready(3.0), [])
 
-    def test_deafened_listener_hears_nothing_even_after_she_speaks(self):
+    def test_talking_names_who_is_mid_sentence_past_a_cough(self):
         listener = DiscordListener(AUDIO)
-        listener.deafened = True
-        listener.paused = True
-        listener.paused = False  # what a spoken reply does on the way out
-        speak(listener, 1.0, 0.2, start=0.0)
-        self.assertEqual(listener.ready(3.0), [])
+        speak(listener, 0.1, 0.2, start=0.0, user=1)  # a cough
+        speak(listener, 0.6, 0.2, start=0.0, user=2)  # still talking, not finished
+        self.assertEqual(listener.talking(AUDIO.min_speech_duration), [2])
 
     def test_only_allowed_users_are_heard(self):
         listener = DiscordListener(AUDIO, allowed={7})
