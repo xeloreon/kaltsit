@@ -47,4 +47,4 @@ data/
 
 # Local AI context docs (not committed)
 ai-docs/
-CLAUDE.md
+AGENT.md
