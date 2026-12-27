@@ -11,7 +11,7 @@ import numpy as np
 
 from kaltsit.brain.interrupts import TurnInterrupted
 from kaltsit.config import AudioConfig
-from kaltsit.discord_gateway.bot import VoiceCall, log_loop_end
+from kaltsit.discord_gateway.bot import VoiceCall, log_loop_end, serve
 from kaltsit.discord_gateway.listen import DiscordListener
 from kaltsit.discord_gateway.voice import DiscordVoice
 from kaltsit.utils.errors import TranscriptionError
@@ -208,6 +208,67 @@ class TestLoopSafetyNet(unittest.TestCase):
         task = asyncio.run(main())
         with self.assertNoLogs("kaltsit.discord_gateway.bot", level="ERROR"):
             log_loop_end(task)
+
+
+class FakeClient:
+    """``start`` runs until cancelled; ``close`` is recorded."""
+
+    def __init__(self, fail_start: Exception | None = None, end_start: bool = False):
+        self.started = asyncio.Event()
+        self.closed = asyncio.Event()
+        self.events: list[str] = []
+        self.fail_start = fail_start
+        self.end_start = end_start
+
+    async def start(self, token: str) -> None:
+        self.started.set()
+        self.events.append("start")
+        if self.fail_start:
+            raise self.fail_start
+        if self.end_start:
+            return
+        await asyncio.Event().wait()
+
+    async def close(self) -> None:
+        self.events.append("close")
+        self.closed.set()
+
+
+class TestServe(unittest.TestCase):
+    def test_stopping_closes_the_client_while_it_runs(self):
+        client = FakeClient()
+        stop = asyncio.Event()
+
+        async def main():
+            task = asyncio.create_task(serve(client, "token", stop))
+            await client.started.wait()
+            self.assertNotIn("close", client.events)
+            stop.set()
+            await asyncio.wait_for(task, 5)
+
+        with self.assertLogs("kaltsit.discord_gateway.bot", level="INFO") as logs:
+            asyncio.run(main())
+        self.assertEqual(client.events, ["start", "close"])
+        self.assertIn("shutting down", "\n".join(logs.output))
+
+    def test_a_startup_failure_ends_the_run(self):
+        client = FakeClient(fail_start=RuntimeError("bad token"))
+
+        async def main():
+            await serve(client, "token", asyncio.Event())
+
+        with self.assertRaises(RuntimeError):
+            asyncio.run(main())
+        self.assertNotIn("close", client.events)
+
+    def test_a_clean_end_does_not_call_close(self):
+        client = FakeClient(end_start=True)
+
+        async def main():
+            await serve(client, "token", asyncio.Event())
+
+        asyncio.run(main())
+        self.assertEqual(client.events, ["start"])
 
 
 if __name__ == "__main__":

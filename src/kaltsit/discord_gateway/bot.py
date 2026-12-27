@@ -9,7 +9,9 @@ She does not join a voice channel on her own: the model calls ``join_voice`` /
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
+import signal
 import time
 from typing import Any
 
@@ -285,4 +287,40 @@ def log_loop_end(task: asyncio.Task[Any]) -> None:
 def run(config: Config) -> None:
     """Blocking entry point used by ``kaltsit gateway discord run``."""
     token = config.discord.require_token()
-    build_client(config).run(token)
+
+    async def main() -> None:
+        client = build_client(config)  # py-cord binds the client to the running loop
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            try:
+                loop.add_signal_handler(sig, stop.set)
+            except (NotImplementedError, RuntimeError):
+                pass
+        await serve(client, token, stop)
+
+    asyncio.run(main())
+
+
+async def serve(client: Any, token: str, stop: asyncio.Event) -> None:
+    """Run the client until ``stop`` is set, then close it cleanly.
+
+    Not ``Client.run``: that one stops the loop on SIGTERM at once, so ``close()``
+    races a cancelled websocket and the voice leave never reaches Discord. Here the
+    loop keeps running while ``close()`` disconnects voice and closes the gateway
+    websocket with code 1000.
+    """
+    started = asyncio.create_task(client.start(token))
+    stopping = asyncio.create_task(stop.wait())
+    await asyncio.wait({started, stopping}, return_when=asyncio.FIRST_COMPLETED)
+    stopping.cancel()
+    if started.done():
+        started.result()  # a startup failure (or a clean end) finishes the run
+        return
+    log.info("Discord: shutting down; leaving voice if she is in a call")
+    try:
+        await client.close()
+    finally:
+        started.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await started
