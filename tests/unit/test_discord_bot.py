@@ -63,6 +63,7 @@ def voice_call(stt, agent):
 class FakeVoice:
     def __init__(self):
         self.voice_client = object()
+        self.muted = False
         self.spoken: list[str] = []
 
     async def render(self, text):
@@ -83,6 +84,11 @@ class TestSpeakChatReplies(unittest.TestCase):
 
     def test_deafened_she_stays_silent(self):
         self.call.listener.deafened = True
+        asyncio.run(self.call.speak("hi"))
+        self.assertEqual(self.voice.spoken, [])
+
+    def test_muted_she_stays_silent(self):
+        self.voice.muted = True
         asyncio.run(self.call.speak("hi"))
         self.assertEqual(self.voice.spoken, [])
 

@@ -149,10 +149,28 @@ CALL_SCHEMAS: list[dict[str, Any]] = [
         "nothing said in the call.",
         {"on": {"type": "boolean", "description": "true to deafen, false to undeafen"}},
     ),
+    _function(
+        "mute_self",
+        "Mute or unmute yourself in the Discord voice call. While muted you stay silent "
+        "in the call but still hear it.",
+        {"on": {"type": "boolean", "description": "true to mute, false to unmute"}},
+    ),
+    _function(
+        "voice_status",
+        "Check your Discord voice status: the servers you are in, whether you are in a "
+        "voice channel, its connection state, your own mute/deafen state and every "
+        "member in your channel with theirs.",
+        {},
+    ),
 ]
 
 #: A fetched page is simple to ask for twice; the cap keeps the context sane.
 FETCH_CHARS = 6000
+
+
+def _on_flag(args: dict[str, Any]) -> bool:
+    """The ``on`` argument of an on/off tool: anything but a false word means true."""
+    return str(args.get("on", True)).lower() not in ("false", "0", "no")
 
 
 def _topic_id(args: dict[str, Any]) -> int | None:
@@ -168,8 +186,8 @@ class Toolbox:
     whose backend is not attached is simply not offered.
 
     ``call_control`` is the voice-call controller (``join()``, ``leave()``,
-    ``deafen(on)``, each returning text); only the Discord bot attaches one, so other
-    front ends never see those tools.
+    ``deafen(on)``, ``mute(on)``, ``status()``, each returning text); only the Discord
+    bot attaches one, so other front ends never see those tools.
     """
 
     def __init__(
@@ -242,9 +260,9 @@ class Toolbox:
         if self.call_control is not None:
             handlers["join_voice"] = lambda _args: self.call_control.join()
             handlers["leave_voice"] = lambda _args: self.call_control.leave()
-            handlers["deafen_self"] = lambda args: self.call_control.deafen(
-                str(args.get("on", True)).lower() not in ("false", "0", "no")
-            )
+            handlers["deafen_self"] = lambda args: self.call_control.deafen(_on_flag(args))
+            handlers["mute_self"] = lambda args: self.call_control.mute(_on_flag(args))
+            handlers["voice_status"] = lambda _args: self.call_control.status()
         if self.files is not None:
             handlers["list_files"] = lambda args: self.files.list(str(args.get("path") or ""))
             handlers["read_file"] = self._read_file

@@ -48,7 +48,12 @@ Voice call tools are available on Discord:
 - deafen_self with on=true when they ask you to deafen yourself or stop listening,
   and on=false when they ask you to undeafen. Deafened, you hear nothing in the call,
   so an undeafen request reaches you in text.
-Only call them when asked. Confirm in a few words; if the tool reports an error,
+- mute_self with on=true when they ask you to mute yourself, and on=false to unmute.
+  Muted, you stay silent in the call but still hear it; reply in text.
+- voice_status when asked which server you are in, whether you are in a voice
+  channel, how it is connected, who is in your channel and whether they (or you) are
+  muted or deafened (by themselves or the server). It only reads; it changes nothing.
+Only call the others when asked. Confirm in a few words; if the tool reports an error,
 tell the user what it said.
 
 ## skills

@@ -174,18 +174,16 @@ class VoiceCall:
         log.info("Discord voice: listening")
 
     async def speak(self, text: str) -> None:
-        """Say a text-chat reply in the call too, if she is in one and not deafened.
+        """Say a text-chat reply in the call too, if she is in one and not silent.
 
-        Deafened, she stays silent: the reply already went to the text channel.
+        Deafened or muted, she stays silent: the reply already went to the text channel.
         """
-        if self.listener.deafened:
-            return
         async with self._turn:
             await self._say(text)
 
     async def _say(self, text: str, turn: Turn | None = None) -> None:
         """Speak ``text``; a follow-up that cancels ``turn`` cuts it off."""
-        if self.voice.voice_client is None:
+        if self.voice.voice_client is None or self.listener.deafened or self.voice.muted:
             return
         pcm = await self.voice.render(text)
         if turn is not None and turn.control.cancelled:

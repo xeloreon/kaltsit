@@ -104,5 +104,6 @@ itself (it is interactive).
 - Files (read-only, home folder, no hidden files): `list_files`, `read_file`,
   `search_files`
 - Shell: `run_command` (one bash command on this machine; may need approval)
-- Discord voice, only on Discord: `join_voice`, `leave_voice`, `deafen_self`
+- Discord voice, only on Discord: `join_voice`, `leave_voice`, `deafen_self`,
+  `mute_self`, `voice_status`
 - Skills: `read_skill` (guides like this one)

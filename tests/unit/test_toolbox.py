@@ -149,6 +149,14 @@ class FakeCall:
         self.calls.append(f"deafen {on}")
         return "deafened" if on else "undeafened"
 
+    def mute(self, on):
+        self.calls.append(f"mute {on}")
+        return "muted" if on else "unmuted"
+
+    def status(self):
+        self.calls.append("status")
+        return "Voice: not in a voice channel"
+
 
 class TestCallTools(Stores):
     @staticmethod
@@ -159,7 +167,8 @@ class TestCallTools(Stores):
         self.assertNotIn("join_voice", self.names(self.box.schemas()))
         self.box.call_control = FakeCall()
         self.assertLessEqual(
-            {"join_voice", "leave_voice", "deafen_self"}, self.names(self.box.schemas())
+            {"join_voice", "leave_voice", "deafen_self", "mute_self", "voice_status"},
+            self.names(self.box.schemas()),
         )
 
     def test_without_a_call_the_tools_are_unknown(self):
@@ -179,6 +188,19 @@ class TestCallTools(Stores):
         self.assertEqual(self.box.call("deafen_self", '{"on": false}'), "undeafened")
         self.assertEqual(self.box.call("deafen_self", '{"on": "false"}'), "undeafened")
         self.assertEqual(fake.calls, ["deafen True", "deafen False", "deafen False"])
+
+    def test_mute_reads_on_as_a_flag(self):
+        fake = FakeCall()
+        self.box.call_control = fake
+        self.assertEqual(self.box.call("mute_self", '{"on": true}'), "muted")
+        self.assertEqual(self.box.call("mute_self", '{"on": "false"}'), "unmuted")
+        self.assertEqual(fake.calls, ["mute True", "mute False"])
+
+    def test_voice_status_asks_the_controller(self):
+        fake = FakeCall()
+        self.box.call_control = fake
+        self.assertIn("not in a voice channel", self.box.call("voice_status", ""))
+        self.assertEqual(fake.calls, ["status"])
 
 
 class FakeShell:

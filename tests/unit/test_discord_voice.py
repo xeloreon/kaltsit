@@ -60,6 +60,9 @@ class FakeVoiceClient:
         self.recording = True
         self.disconnected = False
 
+    def is_connected(self):
+        return not self.disconnected
+
     def stop_recording(self):
         self.recording = False
 
@@ -80,13 +83,16 @@ class FakeChannel:
 
 class FakeGuild:
     def __init__(self, *channels):
+        self.name = "test server"
         self.voice_channels = list(channels)
         self.voice_states: list[dict] = []
         for channel in channels:
             channel.guild = self
 
     async def change_voice_state(self, *, channel, self_mute=False, self_deaf=False):
-        self.voice_states.append({"channel": channel, "self_deaf": self_deaf})
+        self.voice_states.append(
+            {"channel": channel, "self_mute": self_mute, "self_deaf": self_deaf}
+        )
 
 
 class FakeClient:
@@ -184,8 +190,8 @@ class TestCallControl(unittest.TestCase):
         self.assertEqual(
             guild.voice_states,
             [
-                {"channel": self.lounge, "self_deaf": True},
-                {"channel": self.lounge, "self_deaf": False},
+                {"channel": self.lounge, "self_mute": False, "self_deaf": True},
+                {"channel": self.lounge, "self_mute": False, "self_deaf": False},
             ],
         )
         self.assertEqual(self.events, ["listen", "deaf", "hear"])
@@ -204,6 +210,85 @@ class TestCallControl(unittest.TestCase):
 
     def test_before_the_bot_is_ready(self):
         self.assertIn("not ready", self.control.join())
+
+    def test_mute_keeps_the_deafen_flag(self):
+        self.control.requester = 42
+        self.from_worker(self.control.join)
+        self.from_worker(lambda: self.control.deafen(True))
+        self.assertIn("muted", self.from_worker(lambda: self.control.mute(True)))
+        self.assertTrue(self.voice.muted)
+        guild = self.lounge.guild
+        assert guild is not None
+        self.assertEqual(
+            guild.voice_states[-1],
+            {"channel": self.lounge, "self_mute": True, "self_deaf": True},
+        )
+        self.assertIn("unmuted", self.from_worker(lambda: self.control.mute(False)))
+        self.assertEqual(
+            guild.voice_states[-1],
+            {"channel": self.lounge, "self_mute": False, "self_deaf": True},
+        )
+
+    def test_deafen_keeps_the_mute_flag(self):
+        self.control.requester = 42
+        self.from_worker(self.control.join)
+        self.from_worker(lambda: self.control.mute(True))
+        self.from_worker(lambda: self.control.deafen(True))
+        guild = self.lounge.guild
+        assert guild is not None
+        self.assertEqual(
+            guild.voice_states[-1],
+            {"channel": self.lounge, "self_mute": True, "self_deaf": True},
+        )
+
+    def test_mute_outside_a_call_is_an_error(self):
+        self.assertIn("error", self.from_worker(lambda: self.control.mute(True)))
+
+    def test_leaving_clears_mute(self):
+        self.control.requester = 42
+        self.from_worker(self.control.join)
+        self.from_worker(lambda: self.control.mute(True))
+        self.from_worker(self.control.leave)
+        self.assertFalse(self.voice.muted)
+
+    def test_status_reports_servers_channel_connection_and_everyone(self):
+        from types import SimpleNamespace
+
+        self.client.user = SimpleNamespace(id=1)  # type: ignore[attr-defined]
+        out = self.from_worker(self.control.status)
+        self.assertIn("Servers: test server", out)
+        self.assertIn("not in a voice channel", out)
+
+        self.control.requester = 42
+        self.from_worker(self.control.join)
+        self.from_worker(lambda: self.control.mute(True))
+        self.lounge.voice_states = {  # type: ignore[dict-item]
+            1: SimpleNamespace(self_mute=True, self_deaf=False, mute=False, deaf=False),
+            42: SimpleNamespace(self_mute=False, self_deaf=False, mute=True, deaf=True),
+        }
+        names = {
+            1: SimpleNamespace(display_name="Kal'tsit"),
+            42: SimpleNamespace(display_name="ann"),
+        }
+        self.lounge.guild.get_member = lambda uid: names.get(uid)  # type: ignore[union-attr]
+        out = self.from_worker(self.control.status)
+        self.assertIn("Voice: in lounge on test server (connected)", out)
+        self.assertIn("- Kal'tsit (you): self-muted", out)
+        self.assertIn("- ann: server-muted, server-deafened", out)
+        self.assertIn("Members in the channel (2):", out)
+
+    def test_status_without_a_voice_state_uses_her_own_flags(self):
+        from types import SimpleNamespace
+
+        self.client.user = SimpleNamespace(id=1)  # type: ignore[attr-defined]
+        self.control.requester = 42
+        self.from_worker(self.control.join)
+        self.from_worker(lambda: self.control.deafen(True))
+        self.lounge.voice_states = {  # type: ignore[dict-item]
+            42: SimpleNamespace(self_mute=False, self_deaf=False, mute=False, deaf=False),
+        }
+        out = self.from_worker(self.control.status)
+        self.assertIn("Your state: self-deafened", out)
 
 
 if __name__ == "__main__":
