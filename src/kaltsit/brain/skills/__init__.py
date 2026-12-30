@@ -1,9 +1,16 @@
-"""Skill loader. A skill is a folder in this package holding a ``SKILL.md``.
+"""Skill loader. A skill is a folder holding a ``SKILL.md``.
 
-``SKILL.md`` starts with a short header — ``name`` (the folder name) and a one-line
-``description`` of when to use it — between ``---`` lines. Only that index goes
-into the system prompt; the ``read_skill`` tool loads the full text, or another
-file in the skill's folder, when the model decides it needs it.
+Packaged skills live here in the package; ``SkillLibrary(..., user_folder=...)``
+also loads skills from the user's config folder (that is where ``kaltsit skills
+install`` puts third-party skills such as ``gwscli``). A user skill with the same
+name as a packaged one replaces it.
+
+``SKILL.md`` starts with a short header — ``name`` (the folder name) and a
+``description`` of when to use it — between ``---`` lines, in the small YAML
+subset third-party skills use (``description: >-`` folded blocks, quotes and
+extra keys are accepted). Only that index goes into the system prompt; the
+``read_skill`` tool loads the full text, or another file in the skill's folder,
+when the model decides it needs it.
 
 ``{{name}}`` placeholders in skill text are filled from ``values``, so a skill can
 name things only known at runtime (how to run ``kaltsit`` on this machine).
@@ -28,10 +35,18 @@ class Skill:
 
 
 class SkillLibrary:
-    def __init__(self, folder: Path = PACKAGE_DIR, values: Mapping[str, str] | None = None):
+    def __init__(
+        self,
+        folder: Path = PACKAGE_DIR,
+        values: Mapping[str, str] | None = None,
+        user_folder: Path | None = None,
+    ):
         self.folder = folder
         self.values = dict(values or {})
         self.skills = {skill.name: skill for skill in _scan(folder)}
+        if user_folder is not None:
+            for skill in _scan(user_folder):
+                self.skills[skill.name] = skill
 
     def index(self) -> list[Skill]:
         return sorted(self.skills.values(), key=lambda skill: skill.name)
@@ -64,14 +79,45 @@ def _scan(folder: Path) -> list[Skill]:
     return skills
 
 
+#: YAML block scalars a description can be written with (``description: >-``).
+_BLOCKS = {">", ">-", ">+", "|", "|-", "|+"}
+
+
 def _header(path: Path) -> dict[str, str]:
+    """The front matter between the first two ``---`` lines.
+
+    Handles the YAML subset third-party skills use: plain ``key: value`` lines,
+    quoted values, folded/literal blocks whose indented lines are joined, and
+    ignores nested keys and non-header lines.
+    """
     lines = path.read_text(encoding="utf-8").splitlines()
     if not lines or lines[0].strip() != "---":
         return {}
-    header = {}
+    header: dict[str, str] = {}
+    key: str | None = None
+    block: list[str] = []
+
+    def flush() -> None:
+        nonlocal key, block
+        if key is not None:
+            header[key] = " ".join(block).strip()
+        key = None
+        block = []
+
     for line in lines[1:]:
         if line.strip() == "---":
             break
-        key, _, value = line.partition(":")
-        header[key.strip()] = value.strip()
+        if key is not None and (line[:1] in (" ", "\t") or not line.strip()):
+            block.append(line.strip())
+            continue
+        if ":" not in line:
+            continue
+        flush()
+        name, _, value = line.partition(":")
+        name, value = name.strip(), value.strip()
+        if value in _BLOCKS:
+            key = name
+        elif value:
+            header[name] = value.strip('"').strip("'")
+    flush()
     return header

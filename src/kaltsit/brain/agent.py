@@ -310,7 +310,10 @@ def build_agent(config: Config, engine: str | None = None) -> KaltsitAgent:
     files = FileReader(config.files.root_paths())
     log.info("file tools: %s", ", ".join(str(r) for r in files.roots))
     # Skills tell her how to run herself; that differs between the .deb and a checkout.
-    skills = SkillLibrary(values={"kaltsit": shlex.join(self_command())})
+    skills = SkillLibrary(
+        values={"kaltsit": shlex.join(self_command())},
+        user_folder=config.config_dir / "skills",
+    )
     log.info("skills: %s", ", ".join(s.name for s in skills.index()))
 
     from kaltsit.brain.clock import Clock

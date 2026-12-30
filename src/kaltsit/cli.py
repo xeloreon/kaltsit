@@ -31,6 +31,7 @@ commands:
   gateway discord stop      stop the background Discord bot
   tools                     list the tools you can set up
   tools setup web           set up web search (KEENABLE_API_KEY; optional)
+  skills install NAME       install a skill that needs its own CLI (google-workspace)
   restart                   restart every running Kal'tsit (gateways and open consoles)
   update                    install the newest release, then restart
   logs                      print the last 100 log lines
@@ -85,6 +86,10 @@ def build_parser() -> argparse.ArgumentParser:
     tools.add_argument("-h", "--help", action=_Help)
     tools.add_argument("action", nargs="?", choices=("setup",))
     tools.add_argument("name", nargs="?")
+    skills = commands.add_parser("skills", usage=usage, add_help=False)
+    skills.add_argument("-h", "--help", action=_Help)
+    skills.add_argument("action", nargs="?", choices=("install",))
+    skills.add_argument("name", nargs="?")
     return parser
 
 
@@ -133,6 +138,17 @@ def tools_command(args: argparse.Namespace) -> int:
         return 2
     ensure_config_home()
     return tool_setup.setup(args.name)
+
+
+def skills_command(args: argparse.Namespace) -> int:
+    """``kaltsit skills install <name>``; interactive in the terminal (gwscli sign-in)."""
+    from kaltsit import skill_setup
+
+    if args.action != "install" or args.name is None:
+        print("usage: kaltsit skills install <google-workspace>", file=sys.stderr)
+        return 2
+    ensure_config_home()
+    return skill_setup.install(args.name)
 
 
 def configure_logging(verbose: bool, level: str = "INFO") -> None:
@@ -211,6 +227,8 @@ def main(argv: list[str] | None = None) -> int:
         return gateway_command(args)
     if args.command == "tools":
         return tools_command(args)
+    if args.command == "skills":
+        return skills_command(args)
 
     for path in ensure_config_home():
         hint = (

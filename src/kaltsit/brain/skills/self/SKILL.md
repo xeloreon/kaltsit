@@ -96,7 +96,8 @@ With `run_command`, run yourself as `{{kaltsit}}`:
 Leave these to the user and tell them the command instead: `kaltsit restart`,
 `kaltsit update` (it needs sudo), `kaltsit tools setup web` (asks a question in
 the terminal), `kaltsit gateway discord start` and `kaltsit gateway discord stop`
-(stopping it ends you on Discord), and the console itself (it is interactive).
+(stopping it ends you on Discord), `kaltsit skills install google-workspace` (asks
+you to sign in to Google in a browser), and the console itself (it is interactive).
 
 ## Your tools
 
