@@ -140,6 +140,11 @@ def tools_command(args: argparse.Namespace) -> int:
     return tool_setup.setup(args.name)
 
 
+def _interrupt(signum: int, frame: object) -> None:
+    """Turn SIGTERM into KeyboardInterrupt so an interactive command can cancel cleanly."""
+    raise KeyboardInterrupt
+
+
 def skills_command(args: argparse.Namespace) -> int:
     """``kaltsit skills install <name>``; interactive in the terminal (gwscli sign-in)."""
     from kaltsit import skill_setup
@@ -148,7 +153,18 @@ def skills_command(args: argparse.Namespace) -> int:
         print("usage: kaltsit skills install <google-workspace>", file=sys.stderr)
         return 2
     ensure_config_home()
-    return skill_setup.install(args.name)
+    try:
+        previous = signal.signal(signal.SIGTERM, _interrupt)
+    except ValueError:  # not the main thread
+        previous = None
+    try:
+        return skill_setup.install(args.name)
+    except KeyboardInterrupt:
+        print("\ncancelled.", file=sys.stderr)
+        return 130
+    finally:
+        if previous is not None:
+            signal.signal(signal.SIGTERM, previous)
 
 
 def configure_logging(verbose: bool, level: str = "INFO") -> None:

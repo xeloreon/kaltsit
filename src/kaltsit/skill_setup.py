@@ -118,17 +118,21 @@ def _login(gwscli: str, write: Write) -> int:
     )
     assert process.stdout is not None
     tunneled = False
-    for line in process.stdout:
-        write(line.rstrip("\n"))
-        if not tunneled:
-            port = loopback_port(line)
-            if port is not None:
-                write("")
-                write("Browser on another machine? Run this there first, then open the link:")
-                write(f"  {tunnel_line(port)}")
-                write("")
-                tunneled = True
-    return process.wait()
+    try:
+        for line in process.stdout:
+            write(line.rstrip("\n"))
+            if not tunneled:
+                port = loopback_port(line)
+                if port is not None:
+                    write("")
+                    write("Browser on another machine? Run this there first, then open the link:")
+                    write(f"  {tunnel_line(port)}")
+                    write("")
+                    tunneled = True
+        return process.wait()
+    except BaseException:
+        process.terminate()
+        raise
 
 
 def install(name: str, read: Read = input, write: Write = print) -> int:

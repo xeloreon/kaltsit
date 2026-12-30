@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import io
+import os
+import signal
 import subprocess
 import tempfile
 import unittest
@@ -252,6 +254,30 @@ class TestCommand(SetupCase):
 
     def test_help_lists_the_skills_command(self):
         self.assertIn("skills install NAME", cli.HELP)
+
+    def test_ctrl_c_cancels_without_a_traceback(self):
+        err = io.StringIO()
+        with (
+            mock.patch("kaltsit.skill_setup.install", side_effect=KeyboardInterrupt),
+            mock.patch("sys.stderr", err),
+        ):
+            code = cli.main(["skills", "install", "google-workspace"])
+        self.assertEqual(code, 130)
+        self.assertIn("cancelled.", err.getvalue())
+
+    def test_sigterm_mid_install_cancels_the_same_way(self):
+        def install(name):
+            os.kill(os.getpid(), signal.SIGTERM)
+            return 0
+
+        err = io.StringIO()
+        with (
+            mock.patch("kaltsit.skill_setup.install", side_effect=install),
+            mock.patch("sys.stderr", err),
+        ):
+            code = cli.main(["skills", "install", "google-workspace"])
+        self.assertEqual(code, 130)
+        self.assertIn("cancelled.", err.getvalue())
 
 
 if __name__ == "__main__":
