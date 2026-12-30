@@ -135,6 +135,7 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("brain", "api_key", "BRAIN_API_KEY", "", "str", secret=True),
     Setting("discord", "token", "DISCORD_TOKEN", "", "str", secret=True),
     # -- general -----------------------------------------------------------
+    Setting("general", "timezone", "TIMEZONE", "", "str"),
     Setting("general", "log_level", "LOG_LEVEL", "INFO", "str", in_template=False),
     Setting("general", "data_dir", "DATA_DIR", DATA_HOME, "path"),
 )
@@ -277,6 +278,7 @@ class Config:
     files: FilesConfig
     command: CommandConfig
     log_level: str
+    timezone: str
     data_dir: Path
     #: Where ``.env``, ``PERSONA.md`` and ``MEMORY.md`` are read from.
     config_dir: Path = CONFIG_HOME
@@ -331,6 +333,7 @@ class Config:
             files=FilesConfig(**_section(resolved, "files")),
             command=CommandConfig(**_section(resolved, "command")),
             log_level=str(resolved[("general", "log_level")]),
+            timezone=str(resolved[("general", "timezone")]),
             data_dir=resolved[("general", "data_dir")],
             config_dir=CONFIG_HOME,
         )

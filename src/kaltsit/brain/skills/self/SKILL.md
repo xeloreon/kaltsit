@@ -67,7 +67,8 @@ The settings in `.env`:
 - Memory: `MEMORY_KEEP_TURNS`, `MEMORY_SUMMARY_AT_CHARS`, `DATA_DIR`
 - Tools: `KEENABLE_API_KEY` (web search, optional), `FILES_ROOTS` (folders your file
   tools may read), `COMMAND_APPROVAL` (ask or auto), `COMMAND_TIMEOUT`,
-  `COMMAND_APPROVER_ID` (who approves commands from Discord)
+  `COMMAND_APPROVER_ID` (who approves commands from Discord), `TIMEZONE` (default
+  IANA timezone for the time tool)
 - Discord: `DISCORD_TOKEN`, `DISCORD_CHANNEL_ID`, `DISCORD_ALLOWED_USERS`,
   `DISCORD_VOICE_CHANNEL_ID`
 - The console's mic and speakers: `AUDIO_INPUT_DEVICE`, `AUDIO_OUTPUT_DEVICE`,
@@ -106,4 +107,5 @@ itself (it is interactive).
 - Shell: `run_command` (one bash command on this machine; may need approval)
 - Discord voice, only on Discord: `join_voice`, `leave_voice`, `deafen_self`,
   `mute_self`, `voice_status`
+- Time: `current_time` (date and time, in a timezone you pass or the default)
 - Skills: `read_skill` (guides like this one)

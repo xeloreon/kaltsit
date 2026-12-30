@@ -140,6 +140,15 @@ SKILL_SCHEMAS: list[dict[str, Any]] = [
     ),
 ]
 
+TIME_SCHEMAS: list[dict[str, Any]] = [
+    _function(
+        "current_time",
+        "The current date and time. Pass an IANA timezone (e.g. Asia/Jakarta, UTC) when "
+        "the user asks about another place; omit it for the default timezone.",
+        {"timezone": {"type": "string", "description": "IANA timezone name, optional"}},
+    ),
+]
+
 CALL_SCHEMAS: list[dict[str, Any]] = [
     _function("join_voice", "Join the Discord voice channel the user is in.", {}),
     _function("leave_voice", "Leave the Discord voice channel.", {}),
@@ -187,7 +196,8 @@ class Toolbox:
 
     ``call_control`` is the voice-call controller (``join()``, ``leave()``,
     ``deafen(on)``, ``mute(on)``, ``status()``, each returning text); only the Discord
-    bot attaches one, so other front ends never see those tools.
+    bot attaches one, so other front ends never see those tools. ``clock`` (``Clock``) is
+    attached by ``build_agent`` and always on.
     """
 
     def __init__(
@@ -199,6 +209,7 @@ class Toolbox:
         shell: Any = None,
         files: Any = None,
         skills: Any = None,
+        clock: Any = None,
     ) -> None:
         self.topics = topics
         self.facts = facts
@@ -207,6 +218,7 @@ class Toolbox:
         self.shell = shell
         self.files = files
         self.skills = skills
+        self.clock = clock
 
     def schemas(self) -> list[dict[str, Any]]:
         schemas = list(SCHEMAS)
@@ -220,6 +232,8 @@ class Toolbox:
             schemas += SHELL_SCHEMAS
         if self.skills is not None:
             schemas += SKILL_SCHEMAS
+        if self.clock is not None:
+            schemas += TIME_SCHEMAS
         return schemas
 
     def call(self, name: str, arguments: str, *, source: str = "model") -> str:
@@ -275,6 +289,8 @@ class Toolbox:
             handlers["read_skill"] = lambda args: self.skills.read(
                 str(args.get("name") or ""), str(args.get("file") or "SKILL.md")
             )
+        if self.clock is not None:
+            handlers["current_time"] = lambda args: self.clock.at(str(args.get("timezone") or ""))
         return handlers
 
     def _memory_handlers(self) -> dict[str, Any]:

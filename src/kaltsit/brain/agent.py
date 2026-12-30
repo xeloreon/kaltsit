@@ -313,6 +313,10 @@ def build_agent(config: Config, engine: str | None = None) -> KaltsitAgent:
     skills = SkillLibrary(values={"kaltsit": shlex.join(self_command())})
     log.info("skills: %s", ", ".join(s.name for s in skills.index()))
 
+    from kaltsit.brain.clock import Clock
+
+    clock = Clock(config.timezone)
+
     topics, facts = TopicStore(config.memory_db), FactStore(config.memory_db)
     return KaltsitAgent(
         brain,
@@ -321,7 +325,7 @@ def build_agent(config: Config, engine: str | None = None) -> KaltsitAgent:
         topics=topics,
         facts=facts,
         summary_at_chars=config.memory.summary_at_chars,
-        toolbox=Toolbox(topics, facts, web, shell=shell, files=files, skills=skills),
+        toolbox=Toolbox(topics, facts, web, shell=shell, files=files, skills=skills, clock=clock),
         max_tool_calls=config.brain.tool_calls,
         prompts=prompts,
     )

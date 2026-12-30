@@ -120,6 +120,10 @@ class TestValidation(unittest.TestCase):
         self.assertEqual(roots, [Path.home() / "a", Path("/tmp/b")])
         self.assertEqual(make({"FILES_ROOTS": ""}).files.root_paths(), [Path.home()])
 
+    def test_timezone_defaults_to_empty_and_can_be_set(self):
+        self.assertEqual(make({}).timezone, "")
+        self.assertEqual(make({"TIMEZONE": "Asia/Jakarta"}).timezone, "Asia/Jakarta")
+
     def test_command_approval_is_checked(self):
         self.assertEqual(make({}).command.approval, "ask")
         self.assertEqual(make({"COMMAND_APPROVAL": "AUTO"}).command.approval, "auto")
@@ -303,7 +307,7 @@ class TestRegistry(unittest.TestCase):
             self.assertEqual(configured, declared, section)
 
     def test_general_fields_are_configured(self):
-        declared = {"log_level", "data_dir"}
+        declared = {"log_level", "data_dir", "timezone"}
         configured = {s.key for s in SETTINGS if s.section == "general"}
         self.assertEqual(configured, declared)
 

@@ -56,6 +56,13 @@ Voice call tools are available on Discord:
 Only call the others when asked. Confirm in a few words; if the tool reports an error,
 tell the user what it said.
 
+## time
+A time tool is available: current_time gives today's date and time.
+- Pass timezone (an IANA name like Asia/Jakarta, America/New_York or UTC) when the
+  user asks about another place or names a zone; omit it for the default.
+- Check the date before answering anything time-sensitive (today, tomorrow, this
+  week).
+
 ## skills
 Skills are guides about things you do not know by heart, listed below with when to
 use each one.

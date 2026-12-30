@@ -203,6 +203,26 @@ class TestCallTools(Stores):
         self.assertEqual(fake.calls, ["status"])
 
 
+class FakeClock:
+    def __init__(self):
+        self.calls: list[str] = []
+
+    def at(self, timezone_name=""):
+        self.calls.append(timezone_name)
+        return "Sunday, 27 December 2026 09:30 Asia/Jakarta (UTC+07:00)"
+
+
+class TestTimeTool(TestCallTools):
+    def test_current_time_only_when_a_clock_is_attached(self):
+        self.assertNotIn("current_time", self.names(self.box.schemas()))
+        self.box.clock = clock = FakeClock()
+        self.assertIn("current_time", self.names(self.box.schemas()))
+        self.assertIn("09:30", self.box.call("current_time", '{"timezone": "Asia/Jakarta"}'))
+        self.assertEqual(clock.calls, ["Asia/Jakarta"])
+        self.box.call("current_time", "{}")
+        self.assertEqual(clock.calls[-1], "")
+
+
 class FakeShell:
     def __init__(self):
         self.commands: list[str] = []
