@@ -9,6 +9,7 @@ URL comes out on a headless machine), and installs gwscli's skill into
 from __future__ import annotations
 
 import getpass
+import os
 import re
 import shutil
 import socket
@@ -25,6 +26,12 @@ Write = Callable[[str], None]
 
 INSTALL_SCRIPT = "https://dl.google.com/workspace-cli/install.sh"
 INSTALL_COMMAND = f"curl -fsSL {INSTALL_SCRIPT} | bash"
+
+OAUTH_STEPS = """gwscli needs an OAuth client JSON first (one time, from Google Cloud Console):
+1. Enable the APIs you want (Calendar, Gmail, ...) in a Google Cloud project.
+2. Create an OAuth client ID of type Desktop app:
+   https://console.cloud.google.com/apis/credentials
+3. Download its JSON file (client_secret.json)."""
 
 
 def gwscli_path() -> str | None:
@@ -46,6 +53,33 @@ def _install_gwscli(write: Write) -> str | None:
         write("error: the gwscli installer failed")
         return None
     return gwscli_path()
+
+
+def client_credentials_file() -> Path:
+    """Where gwscli keeps the OAuth client JSON that ``auth login`` needs."""
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return base / "gwscli" / "client_credentials.json"
+
+
+def _setup_credentials(gwscli: str, read: Read, write: Write) -> bool:
+    """Ask for the downloaded OAuth client JSON, copy it into the config folder, register it."""
+    write(OAUTH_STEPS)
+    path_text = read("Path to the OAuth client JSON file (Enter to skip): ").strip()
+    if not path_text:
+        return False
+    source = Path(path_text).expanduser()
+    if not source.is_file():
+        write(f"error: no file at {source}")
+        return False
+    dest = client_credentials_file()
+    dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    shutil.copyfile(source, dest)
+    dest.chmod(0o600)
+    write(f"copied the OAuth client JSON to {dest}")
+    if _run([gwscli, "auth", "setup", f"--oauth_client_file={dest}"]) != 0:
+        write("error: gwscli auth setup failed")
+        return False
+    return True
 
 
 def signed_in(gwscli: str) -> bool:
@@ -72,8 +106,8 @@ def tunnel_line(port: int) -> str:
 def _login(gwscli: str, write: Write) -> int:
     """Run ``gwscli auth login``; when its URL appears, print the tunnel line first."""
     write("Signing in to Google Workspace; gwscli prints a URL to open in a browser.")
-    if not sys.stdin.isatty() or not sys.stdout.isatty():
-        # Piped or scripted: no tunnel advice needed, gwscli gets the terminal as is.
+    if not sys.stdin.isatty():
+        # Scripted (no one at a keyboard to run the ssh tunnel line): leave gwscli attached.
         return _run([gwscli, "auth", "login"])
     process = subprocess.Popen(
         [gwscli, "auth", "login"],
@@ -115,6 +149,12 @@ def install_google_workspace(read: Read = input, write: Write = print) -> int:
     if signed_in(gwscli):
         write("already signed in to Google Workspace")
     else:
+        if not client_credentials_file().is_file() and not _setup_credentials(gwscli, read, write):
+            write(
+                "error: gwscli needs OAuth client credentials before sign-in; download the "
+                "client JSON and run this again"
+            )
+            return 1
         if _login(gwscli, write) != 0:
             write(
                 "error: Google sign-in failed. On a headless machine, log in on a laptop with "
