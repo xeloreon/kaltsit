@@ -92,6 +92,7 @@ class TestCommandLine(unittest.TestCase):
         for item in (
             "gateway discord start",
             "gateway discord stop",
+            "tools setup web",
             "logs -f",
             "--engine",
             "--config",

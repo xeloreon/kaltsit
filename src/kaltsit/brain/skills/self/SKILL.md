@@ -91,11 +91,12 @@ With `run_command`, run yourself as `{{kaltsit}}`:
 - `{{kaltsit}} gateway`: which gateways are running
 - `{{kaltsit}} logs`: the last 100 log lines
 - `{{kaltsit}} --memory-stats`: how big your memory is
+- `{{kaltsit}} tools`: which optional tools (web search) are set up
 
 Leave these to the user and tell them the command instead: `kaltsit restart`,
-`kaltsit update` (it needs sudo), `kaltsit gateway discord start` and
-`kaltsit gateway discord stop` (stopping it ends you on Discord), and the console
-itself (it is interactive).
+`kaltsit update` (it needs sudo), `kaltsit tools setup web` (asks a question in
+the terminal), `kaltsit gateway discord start` and `kaltsit gateway discord stop`
+(stopping it ends you on Discord), and the console itself (it is interactive).
 
 ## Your tools
 

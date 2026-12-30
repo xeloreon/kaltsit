@@ -29,6 +29,8 @@ commands:
   gateway                   list the gateways and whether each is running
   gateway discord start     start the Discord bot in the background
   gateway discord stop      stop the background Discord bot
+  tools                     list the tools you can set up
+  tools setup web           set up web search (KEENABLE_API_KEY; optional)
   restart                   restart every running Kal'tsit (gateways and open consoles)
   update                    install the newest release, then restart
   logs                      print the last 100 log lines
@@ -79,6 +81,10 @@ def build_parser() -> argparse.ArgumentParser:
     gateway.add_argument("name", nargs="?", choices=GATEWAYS)
     # `run` is what `start` launches in the background; it is not for typing.
     gateway.add_argument("action", nargs="?", choices=("start", "stop", "run"))
+    tools = commands.add_parser("tools", usage=usage, add_help=False)
+    tools.add_argument("-h", "--help", action=_Help)
+    tools.add_argument("action", nargs="?", choices=("setup",))
+    tools.add_argument("name", nargs="?")
     return parser
 
 
@@ -113,6 +119,20 @@ def gateway_command(args: argparse.Namespace) -> int:
         ok, message = gateways.stop(args.name)
     print(message, file=sys.stdout if ok else sys.stderr)
     return 0 if ok else 1
+
+
+def tools_command(args: argparse.Namespace) -> int:
+    """``kaltsit tools [setup <name>]``; no config load, the .env may be broken."""
+    from kaltsit import tool_setup
+
+    if args.action is None:
+        print("\n".join(tool_setup.list_lines()))
+        return 0
+    if args.name is None:
+        print("usage: kaltsit tools setup <web>", file=sys.stderr)
+        return 2
+    ensure_config_home()
+    return tool_setup.setup(args.name)
 
 
 def configure_logging(verbose: bool, level: str = "INFO") -> None:
@@ -189,6 +209,8 @@ def main(argv: list[str] | None = None) -> int:
         return update()
     if args.command == "gateway" and args.action != "run":
         return gateway_command(args)
+    if args.command == "tools":
+        return tools_command(args)
 
     for path in ensure_config_home():
         hint = (
