@@ -49,13 +49,13 @@ def _install_gwscli(write: Write) -> str | None:
 
 
 def signed_in(gwscli: str) -> bool:
-    """True when ``gwscli auth status`` says there is a usable sign-in."""
-    return (
-        subprocess.run(
-            [gwscli, "auth", "status"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        ).returncode
-        == 0
-    )
+    """True when ``gwscli auth status`` reports a logged-in user.
+
+    gwscli exits 0 even with no user (it just prints "No logged in user found."),
+    so the exit status alone is not a sign of being signed in.
+    """
+    result = subprocess.run([gwscli, "auth", "status"], capture_output=True, text=True)
+    return result.returncode == 0 and "Logged in as" in result.stdout
 
 
 def loopback_port(line: str) -> int | None:

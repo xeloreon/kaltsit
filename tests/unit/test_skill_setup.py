@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -43,6 +44,26 @@ class TestHelpers(unittest.TestCase):
     def test_the_tunnel_line_names_the_port_and_this_machine(self):
         line = skill_setup.tunnel_line(8765)
         self.assertIn("ssh -N -L 8765:127.0.0.1:8765 ", line)
+
+
+class TestSignedIn(unittest.TestCase):
+    def status(self, returncode: int, stdout: str):
+        done = subprocess.CompletedProcess(["gwscli"], returncode, stdout=stdout, stderr="")
+        with mock.patch("kaltsit.skill_setup.subprocess.run", return_value=done) as run:
+            return skill_setup.signed_in("/g"), run
+
+    def test_a_logged_in_user_counts(self):
+        ok, run = self.status(0, "Granted ...\nLogged in as the following user:\n")
+        self.assertTrue(ok)
+        self.assertEqual(run.call_args[0][0], ["/g", "auth", "status"])
+
+    def test_no_logged_in_user_does_not_count_even_with_exit_zero(self):
+        ok, _ = self.status(0, "No logged in user found.\n")
+        self.assertFalse(ok)
+
+    def test_a_nonzero_exit_does_not_count(self):
+        ok, _ = self.status(1, "Logged in as the following user:\n")
+        self.assertFalse(ok)
 
 
 class TestInstall(SetupCase):
