@@ -6,15 +6,16 @@ import asyncio
 import threading
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
 from kaltsit.brain.interrupts import TurnInterrupted
 from kaltsit.config import AudioConfig
-from kaltsit.discord_gateway.bot import VoiceCall, log_loop_end, serve
+from kaltsit.discord_gateway.bot import VoiceCall, attachments_from_message, log_loop_end, serve
 from kaltsit.discord_gateway.listen import DiscordListener
 from kaltsit.discord_gateway.voice import DiscordVoice
-from kaltsit.utils.errors import TranscriptionError
+from kaltsit.utils.errors import KaltsitError, TranscriptionError
 
 AUDIO_CONFIG = AudioConfig(
     sample_rate=16000,
@@ -28,6 +29,108 @@ AUDIO_CONFIG = AudioConfig(
     min_speech_duration=0.3,
 )
 ONE_SECOND = np.zeros(48000, dtype=np.float32)
+
+
+class TestImagesFromMessage(unittest.TestCase):
+    def test_image_attachments_become_images(self):
+        class Attachment:
+            def __init__(self, filename, data=b"png", size=None):
+                self.filename = filename
+                self.data = data
+                self.size = len(data) if size is None else size
+
+            async def read(self):
+                return self.data
+
+        message = SimpleNamespace(
+            attachments=[
+                Attachment("cat.png"),
+                Attachment("notes.txt"),
+                Attachment("shot.JPEG", b"jpg"),
+            ]
+        )
+        images, documents = asyncio.run(attachments_from_message(message))
+        self.assertEqual(
+            [(i.name, i.media_type) for i in images],
+            [("cat.png", "image/png"), ("shot.JPEG", "image/jpeg")],
+        )
+        self.assertEqual(documents, [])
+
+    def test_oversized_and_unreadable_attachments_are_skipped(self):
+        class Attachment:
+            def __init__(self, filename, data=b"", size=0):
+                self.filename = filename
+                self.data = data
+                self.size = size
+
+            async def read(self):
+                if not self.data:
+                    raise OSError("gone")
+                return self.data
+
+        message = SimpleNamespace(
+            attachments=[
+                Attachment("big.png", size=99 * 1024 * 1024),
+                Attachment("broken.png"),
+                Attachment("ok.png", b"png"),
+            ]
+        )
+        with self.assertLogs("kaltsit.discord_gateway.bot", level="WARNING"):
+            images, documents = asyncio.run(attachments_from_message(message))
+        self.assertEqual([i.name for i in images], ["ok.png"])
+        self.assertEqual(documents, [])
+
+    def test_too_many_files_is_an_error(self):
+        class Attachment:
+            def __init__(self, filename, data=b"png"):
+                self.filename = filename
+                self.data = data
+                self.size = len(data)
+
+            async def read(self):
+                return self.data
+
+        message = SimpleNamespace(
+            attachments=[
+                Attachment("a.png"),
+                Attachment("b.pdf", b"%PDF"),
+                Attachment("c.png"),
+            ]
+        )
+        with mock.patch("kaltsit.discord_gateway.bot.MAX_FILES", 2):
+            with self.assertRaises(KaltsitError) as caught:
+                asyncio.run(attachments_from_message(message))
+        self.assertIn("too many attachments: 3 files (max 2 per message)", str(caught.exception))
+
+    def test_non_attachments_do_not_count_towards_the_cap(self):
+        message = SimpleNamespace(attachments=[SimpleNamespace(filename="notes.txt")])
+        with mock.patch("kaltsit.discord_gateway.bot.MAX_FILES", 0):
+            images, documents = asyncio.run(attachments_from_message(message))
+        self.assertEqual((images, documents), ([], []))
+
+    def test_pdf_attachments_become_documents(self):
+        from tests.unit.test_documents import make_pdf
+
+        class Attachment:
+            def __init__(self, filename, data):
+                self.filename = filename
+                self.data = data
+                self.size = len(data)
+
+            async def read(self):
+                return self.data
+
+        message = SimpleNamespace(
+            attachments=[
+                Attachment("report.pdf", make_pdf("Hello PDF")),
+                Attachment("broken.pdf", b"%PDF-1.4 nonsense"),
+            ]
+        )
+        with self.assertLogs("kaltsit.discord_gateway.bot", level="WARNING"):
+            images, documents = asyncio.run(attachments_from_message(message))
+        self.assertEqual(images, [])
+        self.assertEqual([d.name for d in documents], ["report.pdf"])
+        self.assertIn("Hello PDF", documents[0].text)
 
 
 class FakeStt:

@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 
 from kaltsit.brain.agent import KaltsitAgent
+from kaltsit.brain.documents import Document
+from kaltsit.brain.images import Image
 from kaltsit.brain.interrupts import Interrupts, TurnControl, TurnInterrupted
 from kaltsit.brain.store import TurnStore
 from kaltsit.utils.errors import ProviderError
@@ -22,6 +24,41 @@ class TestInterrupts(unittest.TestCase):
         assert first is not None and second is not None
         self.assertTrue(first.control.cancelled)
         self.assertEqual(second.text, "weather in Jakarta?\nand Bandung too")
+
+    def test_a_follow_up_keeps_both_turns_images(self):
+        first_pic = Image("a.png", "image/png", b"1")
+        second_pic = Image("b.png", "image/png", b"2")
+        first = self.turns.begin("me", "look", [first_pic])
+        second = self.turns.begin("me", "and this", [second_pic])
+        assert first is not None and second is not None
+        self.assertEqual(second.images, [first_pic, second_pic])
+        self.assertEqual(second.text, "look\nand this")
+
+    def test_a_follow_up_keeps_both_turns_documents(self):
+        first_doc = Document("a.pdf", "one")
+        second_doc = Document("b.pdf", "two")
+        first = self.turns.begin("me", "read", [], [first_doc])
+        second = self.turns.begin("me", "and this", [], [second_doc])
+        assert first is not None and second is not None
+        self.assertEqual(second.documents, [first_doc, second_doc])
+        self.assertEqual(second.text, "read\nand this")
+
+    def test_a_pdf_without_text_starts_a_turn(self):
+        doc = Document("a.pdf", "one")
+        turn = self.turns.begin("me", "", None, [doc])
+        assert turn is not None
+        self.assertEqual(turn.documents, [doc])
+        self.assertEqual(turn.text, "")
+
+    def test_images_without_text_start_a_turn(self):
+        pic = Image("a.png", "image/png", b"1")
+        turn = self.turns.begin("me", "", [pic])
+        assert turn is not None
+        self.assertEqual(turn.images, [pic])
+        self.assertEqual(turn.text, "")
+
+    def test_no_text_and_no_images_is_no_turn(self):
+        self.assertIsNone(self.turns.begin("me", "  ", []))
 
     def test_a_delivered_turn_is_not_folded_in(self):
         first = self.turns.begin("me", "hi")

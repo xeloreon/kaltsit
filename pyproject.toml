@@ -21,6 +21,8 @@ authors = [{name = "xeloreon"}]
 dependencies = [
     "numpy>=1.24",
     "sounddevice>=0.4.6",
+    # PDF attachments are read in-process and sent as extracted text.
+    "pypdf>=4.0",
 ]
 
 [project.optional-dependencies]

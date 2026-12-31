@@ -10,12 +10,15 @@ import fcntl
 import logging
 import shlex
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from typing import Any
 
 from kaltsit.brain.base import Brain, Message
 from kaltsit.brain.compact import compact
+from kaltsit.brain.documents import Document, placeholder_mark, with_documents
 from kaltsit.brain.files import FileReader
+from kaltsit.brain.images import Image, content_with_images, placeholder
 from kaltsit.brain.interrupts import TurnControl, TurnInterrupted
 from kaltsit.brain.knowledge import FactStore
 from kaltsit.brain.memory import ConversationMemory
@@ -87,6 +90,8 @@ class KaltsitAgent:
         source: str = "chat",
         control: TurnControl | None = None,
         deliver: Callable[[str], None] | None = None,
+        images: Sequence[Image] | None = None,
+        documents: Sequence[Document] | None = None,
     ) -> str:
         """Generate a reply, recording the turn only if it succeeded.
 
@@ -103,7 +108,7 @@ class KaltsitAgent:
         with self._turn, self._file_lock():
             control.check()
             self._reload_history()
-            return self._respond(user_text, source, control, deliver)
+            return self._respond(user_text, source, control, deliver, images, documents)
 
     @contextmanager
     def _file_lock(self) -> Iterator[None]:
@@ -135,17 +140,30 @@ class KaltsitAgent:
         source: str,
         control: TurnControl,
         deliver: Callable[[str], None] | None,
+        images: Sequence[Image] | None = None,
+        documents: Sequence[Document] | None = None,
     ) -> str:
+        attached = list(images or [])
+        docs = list(documents or [])
         text = (user_text or "").strip()
-        if not text:
+        if not text and not attached and not docs:
             raise ProviderError("cannot respond to empty input")
         if source not in STYLE_PROMPTS:
             raise ProviderError(f"unknown source {source!r}; known: {sorted(STYLE_PROMPTS)}")
+        if attached and not getattr(self.brain, "supports_images", False):
+            raise ProviderError(f"{self.brain.name} cannot take images")
+        stored = placeholder(text, attached) if attached else text
+        for document in docs:
+            stored = f"{stored}\n{placeholder_mark(document)}".strip()
+        model_text = with_documents(text, docs) if docs else text
+        content: Any = content_with_images(model_text, attached) if attached else model_text
 
-        messages: list[Message] = [{"role": "system", "content": self._system_for(text, source)}]
+        messages: list[Message] = [
+            {"role": "system", "content": self._system_for(text or stored, source)}
+        ]
         messages.extend(self.memory.messages())
         messages.append({"role": "system", "content": self.prompts.get("HISTORY_NOTE")})
-        messages.append({"role": "user", "content": text})
+        messages.append({"role": "user", "content": content})
 
         try:
             reply = (self._run(messages, control) or "").strip()
@@ -159,12 +177,12 @@ class KaltsitAgent:
             raise
         except Exception:
             # A failed generation is still part of the dialogue; an interrupted one is not.
-            self._record("user", text)
+            self._record("user", stored)
             raise
 
-        self._record("user", text)
+        self._record("user", stored)
         self._record("assistant", reply)
-        self.memory.add(text, reply)
+        self.memory.add(stored, reply)
         self._maybe_compact()
         return reply
 

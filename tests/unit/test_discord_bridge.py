@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from kaltsit.brain.images import Image
 from kaltsit.brain.interrupts import TurnControl
 from kaltsit.config import DiscordConfig
 from kaltsit.discord_gateway.bridge import MAX_MESSAGE, ChatBridge, split_message
@@ -43,6 +44,21 @@ class TestSplit(unittest.TestCase):
     def test_a_single_long_word_is_cut_at_the_limit(self):
         chunks = split_message("x" * 30, limit=10)
         self.assertEqual(chunks, ["x" * 10, "x" * 10, "x" * 10])
+
+
+class TestReplyImages(unittest.TestCase):
+    def test_images_are_handed_to_the_agent(self):
+        class ImageAgent:
+            seen = None
+
+            def respond(self, text, *, source="chat", control=None, images=None):
+                self.seen = images
+                return "ok"
+
+        agent = ImageAgent()
+        picture = Image("cat.png", "image/png", b"png")
+        ChatBridge(agent, DiscordConfig()).reply("what?", TurnControl(), [picture])
+        self.assertEqual(agent.seen, [picture])
 
 
 class TestAccepts(unittest.TestCase):

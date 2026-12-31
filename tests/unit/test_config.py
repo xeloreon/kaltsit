@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import stat
 import tempfile
 import unittest
@@ -345,11 +346,21 @@ class TestConfigFolder(unittest.TestCase):
         loaded = prompts.PromptSet(self.home)
         self.assertEqual(loaded.sources["PERSONA"], str(self.home / "PERSONA.md"))
 
+    def test_first_run_writes_default_attachment_limits(self):
+        from kaltsit.brain.attachment_limits import DEFAULTS
+
+        created = ensure_config_home()
+        path = self.home / "attachments.json"
+        self.assertIn(path, created)
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), DEFAULTS)
+
     def test_existing_files_are_left_alone_and_missing_ones_added(self):
         self.home.mkdir(parents=True)
         (self.home / ".env").write_text("BRAIN_ENGINE=opencode\n")
         (self.home / "PERSONA.md").write_text("my own persona\n")
-        self.assertEqual(ensure_config_home(), [self.home / "MEMORY.md"])
+        self.assertEqual(
+            ensure_config_home(), [self.home / "MEMORY.md", self.home / "attachments.json"]
+        )
         self.assertEqual((self.home / ".env").read_text(), "BRAIN_ENGINE=opencode\n")
         self.assertEqual((self.home / "PERSONA.md").read_text(), "my own persona\n")
         self.assertEqual(ensure_config_home(), [])

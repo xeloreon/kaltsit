@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from kaltsit.brain.shell import ShellRunner
 from kaltsit.console import Console
@@ -111,6 +114,110 @@ class TestChat(ConsoleCase):
         self.console("/chat", "boom", "still here?", agent=FakeAgent(fail_on="boom")).run()
         self.assertIn("error: brain down", self.out)
         self.assertEqual(self.agent.turns, [("still here?", "chat")])
+
+    def test_attach_then_a_line_sends_the_image(self):
+        seen: list[tuple[str, list]] = []
+
+        class ImageAgent(FakeAgent):
+            def respond(self, text, *, source, images=None):
+                seen.append((text, list(images or [])))
+                return "seen"
+
+        path = Path(tempfile.mkdtemp()) / "cat.png"
+        path.write_bytes(b"png")
+        self.console(
+            "/chat", f"/attach {path}", "what is this?", KeyboardInterrupt(), agent=ImageAgent()
+        ).run()
+        self.assertIn("attached cat.png (image/png)", self.text())
+        self.assertEqual(seen, [("what is this?", [seen[0][1][0]])])
+        self.assertEqual(seen[0][1][0].name, "cat.png")
+
+    def test_attach_keeps_the_picture_until_the_turn_succeeds(self):
+        path = Path(tempfile.mkdtemp()) / "cat.png"
+        path.write_bytes(b"png")
+        seen: list[int] = []
+
+        class Failing(FakeAgent):
+            def respond(self, text, *, source, images=None):
+                seen.append(len(images or []))
+                if len(seen) == 1:
+                    raise ProviderError("brain down")
+                return "ok"
+
+        self.console(
+            "/chat", f"/attach {path}", "boom", "again", KeyboardInterrupt(), agent=Failing()
+        ).run()
+        self.assertEqual(seen, [1, 1])
+
+    def test_attach_prints_usage_and_errors_cleanly(self):
+        notes = Path(tempfile.mkdtemp()) / "notes.txt"
+        notes.write_text("hi")
+        self.console(
+            "/chat",
+            "/attach",
+            "/attach /no/such/picture.png",
+            f"/attach {notes}",
+            KeyboardInterrupt(),
+        ).run()
+        self.assertIn("usage: /attach <image or PDF path>", self.text())
+        self.assertIn("no image at /no/such/picture.png", self.text())
+        self.assertIn("not a png, jpeg, webp or gif image", self.text())
+
+    def test_attach_enforces_the_file_count_limit(self):
+        seen: list[int] = []
+
+        class ImageAgent(FakeAgent):
+            def respond(self, text, *, source, images=None):
+                seen.append(len(images or []))
+                return "ok"
+
+        folder = Path(tempfile.mkdtemp())
+        first, second = folder / "a.png", folder / "b.png"
+        first.write_bytes(b"png")
+        second.write_bytes(b"png")
+        with mock.patch("kaltsit.console.MAX_FILES", 1):
+            self.console(
+                "/chat",
+                f"/attach {first}",
+                f"/attach {second}",
+                "hi",
+                KeyboardInterrupt(),
+                agent=ImageAgent(),
+            ).run()
+        self.assertIn("at most 1 files per line", self.text())
+        self.assertEqual(seen, [1])
+
+    def test_attach_pdf_queues_a_document(self):
+        from tests.unit.test_documents import make_pdf
+
+        seen: list[list[tuple[str, str]]] = []
+
+        class DocAgent(FakeAgent):
+            def respond(self, text, *, source, documents=None):
+                seen.append([(d.name, d.text) for d in documents or []])
+                return "ok"
+
+        path = Path(tempfile.mkdtemp()) / "report.pdf"
+        path.write_bytes(make_pdf("Hello PDF"))
+        self.console(
+            "/chat", f"/attach {path}", "summarize", KeyboardInterrupt(), agent=DocAgent()
+        ).run()
+        self.assertIn("attached report.pdf (PDF,", self.text())
+        self.assertEqual(seen[0][0][0], "report.pdf")
+        self.assertIn("Hello PDF", seen[0][0][1])
+
+    def test_an_image_alone_can_be_sent(self):
+        seen: list[str] = []
+
+        class ImageAgent(FakeAgent):
+            def respond(self, text, *, source, images=None):
+                seen.append(text)
+                return "seen"
+
+        path = Path(tempfile.mkdtemp()) / "cat.png"
+        path.write_bytes(b"png")
+        self.console("/chat", f"/attach {path}", "", KeyboardInterrupt(), agent=ImageAgent()).run()
+        self.assertEqual(seen, [""])
 
     def test_chat_turns_ask_in_the_terminal_before_a_command(self):
         answers: list[str] = []

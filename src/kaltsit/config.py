@@ -565,8 +565,9 @@ def ensure_config_home() -> list[Path]:
     """Create whatever is missing in the config folder; returns the new files.
 
     That is a template ``.env`` (private, 0600, since the user puts their API keys
-    in it) and copies of the packaged ``PERSONA.md`` and ``MEMORY.md``, so the
-    prompts she runs on are right there to edit. Existing files are never touched.
+    in it), copies of the packaged ``PERSONA.md`` and ``MEMORY.md`` so the prompts
+    she runs on are right there to edit, and a default ``attachments.json`` for the
+    image/PDF size and count limits. Existing files are never touched.
     """
     CONFIG_HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
     created = []
@@ -580,6 +581,12 @@ def ensure_config_home() -> list[Path]:
         if not path.exists():
             path.write_text(prompts.packaged(name) + "\n", encoding="utf-8")
             created.append(path)
+    from kaltsit.brain.attachment_limits import default_json
+
+    attachments = CONFIG_HOME / "attachments.json"
+    if not attachments.exists():
+        attachments.write_text(default_json(), encoding="utf-8")
+        created.append(attachments)
     return created
 
 

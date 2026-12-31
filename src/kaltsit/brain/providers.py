@@ -50,6 +50,7 @@ class _ChatCompletionsBrain:
     client_cls: type[ChatCompletionsClient]
     key_required: bool
     supports_tools = True
+    supports_images = True
 
     def __init__(self, config: BrainConfig) -> None:
         self._client = self.client_cls(
@@ -76,6 +77,7 @@ class GemmaBrain(_ChatCompletionsBrain):
 class ClaudeBrain:
     name = "claude"
     supports_tools = False  # the anthropic SDK path has no tool wiring yet
+    supports_images = False  # its content is plain strings, not multimodal parts
 
     def __init__(self, config: BrainConfig) -> None:
         self._client = ClaudeClient(
@@ -112,6 +114,7 @@ class OpenCodeBrain(_ChatCompletionsBrain):
 class OpenRouterBrain:
     name = "openrouter"
     supports_tools = False  # the SDK call does not pass tools yet
+    supports_images = True
 
     def __init__(self, config: BrainConfig) -> None:
         self._client = OpenRouterClient(config.require_api_key("openrouter"))

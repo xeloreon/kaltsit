@@ -12,8 +12,11 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Hashable
+from collections.abc import Hashable, Sequence
 from dataclasses import dataclass, field
+
+from kaltsit.brain.documents import Document
+from kaltsit.brain.images import Image
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +55,8 @@ class TurnControl:
 class Turn:
     text: str
     control: TurnControl = field(default_factory=TurnControl)
+    images: list[Image] = field(default_factory=list)
+    documents: list[Document] = field(default_factory=list)
 
 
 class Interrupts:
@@ -62,17 +67,25 @@ class Interrupts:
         self._active: dict[Hashable, Turn] = {}
         self._lock = threading.Lock()
 
-    def begin(self, key: Hashable, text: str) -> Turn | None:
-        """Start a turn for ``text``, folding in the person's unfinished turn.
+    def begin(
+        self,
+        key: Hashable,
+        text: str,
+        images: Sequence[Image] | None = None,
+        documents: Sequence[Document] | None = None,
+    ) -> Turn | None:
+        """Start a turn for ``text`` (with its images/documents), folding in the unfinished turn.
 
-        Empty ``text`` (a cough that cut her off, then transcribed to nothing)
-        only restarts a turn that was already cancelled; None when there is
-        nothing to answer.
+        Empty ``text`` with no attachments (a cough that cut her off, then
+        transcribed to nothing) only restarts a turn that was already cancelled;
+        None when there is nothing to answer.
         """
         text = text.strip()
+        attached = list(images or [])
+        docs = list(documents or [])
         with self._lock:
             old = self._active.get(key)
-            if old is not None and (text or old.control.cancelled):
+            if old is not None and (text or attached or docs or old.control.cancelled):
                 running = not old.control.cancelled
                 if old.control.cancel():
                     if running:
@@ -83,9 +96,11 @@ class Interrupts:
                         "%s: answering %s's dropped turn and follow-up together", self.name, key
                     )
                     text = f"{old.text}\n{text}" if text else old.text
-            if not text:
+                    attached = [*old.images, *attached]
+                    docs = [*old.documents, *docs]
+            if not text and not attached and not docs:
                 return None
-            turn = Turn(text)
+            turn = Turn(text, images=attached, documents=docs)
             self._active[key] = turn
             return turn
 

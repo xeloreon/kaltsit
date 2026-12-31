@@ -8,9 +8,14 @@ injected so the command handling tests without a terminal.
 from __future__ import annotations
 
 import logging
+import shlex
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
+from kaltsit.brain.attachment_limits import MAX_FILES
+from kaltsit.brain.documents import Document, is_pdf_name, load_pdf
+from kaltsit.brain.images import Image, load_image
 from kaltsit.brain.shell import with_approver
 from kaltsit.utils.errors import KaltsitError
 
@@ -121,13 +126,29 @@ class Console:
             entry[0]()
 
     def chat(self) -> None:
-        self.write("chatting with Kal'tsit — Ctrl+C to go back")
+        self.write(
+            "chatting with Kal'tsit — Ctrl+C to go back; /attach <path> adds an image or PDF"
+        )
+        attached: list[Image] = []
+        docs: list[Document] = []
         while True:
             try:
                 text = self.prompt("you> ").strip()
-                if not text:
+                if text.split(maxsplit=1)[:1] == ["/attach"]:
+                    self._attach(text, attached, docs)
                     continue
-                reply = with_approver(self.approve, self.agent.respond, text, source="chat")
+                if not text and not attached and not docs:
+                    continue
+                extra: dict[str, Any] = {}
+                if attached:
+                    extra["images"] = attached
+                if docs:
+                    extra["documents"] = docs
+                reply = with_approver(
+                    self.approve, self.agent.respond, text, source="chat", **extra
+                )
+                attached = []
+                docs = []
             except (KeyboardInterrupt, EOFError):
                 self.write("")
                 return
@@ -135,6 +156,35 @@ class Console:
                 self.write(f"error: {exc}")
                 continue
             self.write(f"Kal'tsit> {reply}")
+
+    def _attach(self, line: str, images: list[Image], documents: list[Document]) -> None:
+        """``/attach <path> [<path>...]``: images or PDFs for the next chat line."""
+        try:
+            paths = shlex.split(line)[1:]
+        except ValueError as exc:
+            self.write(f"error: {exc}")
+            return
+        if not paths:
+            self.write("usage: /attach <image or PDF path>")
+            return
+        for raw in paths:
+            path = Path(raw).expanduser()
+            if len(images) + len(documents) >= MAX_FILES:
+                self.write(f"error: at most {MAX_FILES} files per line")
+                continue
+            try:
+                if is_pdf_name(path.name):
+                    document = load_pdf(path)
+                    documents.append(document)
+                    self.write(
+                        f"attached {document.name} (PDF, {len(document.text)} characters of text)"
+                    )
+                else:
+                    image = load_image(path)
+                    images.append(image)
+                    self.write(f"attached {image.name} ({image.media_type})")
+            except KaltsitError as exc:
+                self.write(f"error: {exc}")
 
     def approve(self, command: str) -> bool:
         """Ask in the terminal before Kal'tsit runs a command; anything but y is no."""

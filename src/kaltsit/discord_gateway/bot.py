@@ -16,6 +16,19 @@ import time
 from typing import Any
 
 from kaltsit.brain.agent import build_agent
+from kaltsit.brain.attachment_limits import MAX_FILES
+from kaltsit.brain.documents import (
+    MAX_PDF_BYTES,
+    Document,
+    is_pdf_name,
+    pdf_from_bytes,
+)
+from kaltsit.brain.images import (
+    MAX_IMAGE_BYTES,
+    Image,
+    image_from_bytes,
+    media_type_for,
+)
 from kaltsit.brain.interrupts import Interrupts, Turn, TurnInterrupted
 from kaltsit.brain.shell import with_approver
 from kaltsit.config import Config
@@ -27,6 +40,38 @@ from kaltsit.discord_gateway.voice import CallControl, DiscordVoice
 from kaltsit.utils.errors import ConfigError, KaltsitError
 
 log = logging.getLogger(__name__)
+
+
+async def attachments_from_message(message: Any) -> tuple[list[Image], list[Document]]:
+    """The image and PDF attachments of a Discord message (capped by count and size)."""
+    images: list[Image] = []
+    documents: list[Document] = []
+    attachments: list[Any] = list(getattr(message, "attachments", ()) or ())
+    candidates: list[tuple[Any, str, bool]] = []
+    for attachment in attachments:
+        filename = str(getattr(attachment, "filename", "") or "")
+        is_image = media_type_for(filename) is not None
+        if is_image or is_pdf_name(filename):
+            candidates.append((attachment, filename, is_image))
+    if len(candidates) > MAX_FILES:
+        raise KaltsitError(
+            f"too many attachments: {len(candidates)} files (max {MAX_FILES} per message)"
+        )
+    for attachment, filename, is_image in candidates:
+        size = int(getattr(attachment, "size", 0) or 0)
+        limit = MAX_IMAGE_BYTES if is_image else MAX_PDF_BYTES
+        if size > limit:
+            log.warning("Discord: skipping %s: larger than %d MB", filename, limit // 1024 // 1024)
+            continue
+        try:
+            data = await attachment.read()
+            if is_image:
+                images.append(image_from_bytes(filename, data))
+            else:
+                documents.append(pdf_from_bytes(filename, data))
+        except Exception as exc:  # a bad attachment must not drop the message
+            log.warning("Discord: could not read attachment %s: %s", filename, exc)
+    return images, documents
 
 
 def build_client(config: Config, agent: Any = None):
@@ -76,11 +121,27 @@ def build_client(config: Config, agent: Any = None):
             is_dm=message.guild is None,
         ):
             return
-        log.info("Discord: %s said %r", message.author.display_name, message.content[:80])
+        try:
+            images, documents = await attachments_from_message(message)
+        except KaltsitError as exc:
+            log.info("Discord: refused %s's attachments: %s", message.author.display_name, exc)
+            await message.channel.send(f"error: {exc}")
+            return
+        attached = []
+        if images:
+            attached.append(f"{len(images)} image(s)")
+        if documents:
+            attached.append(f"{len(documents)} PDF(s)")
+        log.info(
+            "Discord: %s said %r%s",
+            message.author.display_name,
+            message.content[:80],
+            f" with {', '.join(attached)}" if attached else "",
+        )
         if call is not None:
             call.control.requester = message.author.id
         key = (message.channel.id, message.author.id)
-        turn = texts.begin(key, message.content)
+        turn = texts.begin(key, message.content, images, documents)
         if turn is None:
             return
         try:
@@ -90,7 +151,13 @@ def build_client(config: Config, agent: Any = None):
                     message.channel, is_dm=message.guild is None, author_id=message.author.id
                 )
                 chunks = await asyncio.to_thread(
-                    with_approver, desk.approver(where), bridge.reply, turn.text, turn.control
+                    with_approver,
+                    desk.approver(where),
+                    bridge.reply,
+                    turn.text,
+                    turn.control,
+                    turn.images,
+                    turn.documents,
                 )
         except TurnInterrupted:
             log.info("Discord: reply to %s dropped for a follow-up", message.author.display_name)

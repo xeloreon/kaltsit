@@ -5,8 +5,11 @@ Free of py-cord so the rules test without a token, a connection or an event loop
 
 from __future__ import annotations
 
-from typing import Protocol
+from collections.abc import Sequence
+from typing import Any, Protocol
 
+from kaltsit.brain.documents import Document
+from kaltsit.brain.images import Image
 from kaltsit.brain.interrupts import TurnControl
 from kaltsit.config import DiscordConfig
 
@@ -18,7 +21,13 @@ class Responder(Protocol):
     """What the bridge needs from the agent: one text turn."""
 
     def respond(
-        self, user_text: str, *, source: str = "chat", control: TurnControl | None = None
+        self,
+        user_text: str,
+        *,
+        source: str = "chat",
+        control: TurnControl | None = None,
+        images: Sequence[Image] | None = None,
+        documents: Sequence[Document] | None = None,
     ) -> str: ...
 
 
@@ -67,6 +76,18 @@ class ChatBridge:
         # Without a configured channel the bot stays out of guilds entirely.
         return bool(self.channel_id) and channel_id == self.channel_id
 
-    def reply(self, text: str, control: TurnControl) -> list[str]:
+    def reply(
+        self,
+        text: str,
+        control: TurnControl,
+        images: Sequence[Image] | None = None,
+        documents: Sequence[Document] | None = None,
+    ) -> list[str]:
         """One brain turn, split for the transport; a follow-up may cancel it."""
-        return split_message(self.agent.respond(text, source="chat", control=control))
+        extra: dict[str, Any] = {}
+        if images:
+            extra["images"] = images
+        if documents:
+            extra["documents"] = documents
+        answer = self.agent.respond(text, source="chat", control=control, **extra)
+        return split_message(answer)

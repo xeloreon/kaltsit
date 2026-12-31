@@ -11,6 +11,8 @@ from pathlib import Path
 
 from kaltsit.brain import prompts
 from kaltsit.brain.agent import KaltsitAgent
+from kaltsit.brain.documents import Document
+from kaltsit.brain.images import DEFAULT_PROMPT, Image
 from kaltsit.brain.memory import ConversationMemory
 from kaltsit.brain.store import TurnStore
 from kaltsit.utils.errors import ProviderError
@@ -65,6 +67,84 @@ class TestTurnLog(unittest.TestCase):
 
     def test_agent_without_store_still_works(self):
         self.assertEqual(KaltsitAgent(FakeBrain(["ok"])).respond("q"), "ok")
+
+
+class ImageBrain(FakeBrain):
+    supports_images = True
+
+
+class TestImages(unittest.TestCase):
+    def image(self):
+        return Image("cat.png", "image/png", b"png")
+
+    def test_the_turn_carries_image_parts_and_history_keeps_a_placeholder(self):
+        store = FakeStore()
+        brain = ImageBrain()
+        KaltsitAgent(brain, store=store).respond("what is this?", images=[self.image()])
+        sent = brain.calls[-1][-1]
+        self.assertEqual(sent["role"], "user")
+        self.assertEqual(sent["content"][0], {"type": "text", "text": "what is this?"})
+        self.assertEqual(sent["content"][1]["type"], "image_url")
+        self.assertEqual(store.lines[0], ("user", "what is this?\n[image: cat.png]"))
+
+    def test_later_turns_see_the_placeholder_not_the_picture(self):
+        brain = ImageBrain(["first", "second"])
+        agent = KaltsitAgent(brain)
+        agent.respond("look", images=[self.image()])
+        agent.respond("and now?")
+        users = [m for m in brain.calls[-1] if m["role"] == "user"]
+        self.assertEqual(users[0]["content"], "look\n[image: cat.png]")
+        self.assertEqual(users[1]["content"], "and now?")
+
+    def test_an_image_without_text_gets_a_default_prompt(self):
+        brain = ImageBrain()
+        KaltsitAgent(brain).respond("", images=[self.image()])
+        self.assertEqual(brain.calls[-1][-1]["content"][0]["text"], DEFAULT_PROMPT)
+
+    def test_an_engine_without_image_support_is_refused(self):
+        brain = FakeBrain()
+        brain.supports_tools = True
+        with self.assertRaises(ProviderError):
+            KaltsitAgent(brain).respond("what?", images=[self.image()])
+
+
+class TestDocuments(unittest.TestCase):
+    def doc(self):
+        return Document("report.pdf", "--- page 1 ---\nhello")
+
+    def test_the_turn_text_carries_the_pdf_text_and_history_the_placeholder(self):
+        store = FakeStore()
+        brain = FakeBrain(["got it"])
+        KaltsitAgent(brain, store=store).respond("summarize", documents=[self.doc()])
+        sent = brain.calls[-1][-1]
+        self.assertEqual(sent["role"], "user")
+        self.assertIsInstance(sent["content"], str)
+        self.assertIn("summarize", sent["content"])
+        self.assertIn("[PDF: report.pdf]", sent["content"])
+        self.assertIn("hello", sent["content"])
+        self.assertEqual(store.lines[0], ("user", "summarize\n[pdf: report.pdf]"))
+
+    def test_a_pdf_works_on_an_engine_without_image_support(self):
+        brain = FakeBrain(["ok"])
+        self.assertEqual(KaltsitAgent(brain).respond("summarize", documents=[self.doc()]), "ok")
+
+    def test_a_pdf_alone_needs_no_text(self):
+        brain = FakeBrain(["ok"])
+        KaltsitAgent(brain).respond("", documents=[self.doc()])
+        self.assertIn("[PDF: report.pdf]", brain.calls[-1][-1]["content"])
+
+    def test_an_image_and_a_pdf_together(self):
+        class ImageBrain(FakeBrain):
+            supports_images = True
+
+        brain = ImageBrain(["ok"])
+        KaltsitAgent(brain).respond(
+            "what?", images=[Image("cat.png", "image/png", b"png")], documents=[self.doc()]
+        )
+        parts = brain.calls[-1][-1]["content"]
+        self.assertEqual(parts[0]["type"], "text")
+        self.assertIn("[PDF: report.pdf]", parts[0]["text"])
+        self.assertEqual(parts[1]["type"], "image_url")
 
 
 class SlowBrain:

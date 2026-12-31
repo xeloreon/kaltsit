@@ -110,4 +110,9 @@ you to sign in to Google in a browser), and the console itself (it is interactiv
 - Discord voice, only on Discord: `join_voice`, `leave_voice`, `deafen_self`,
   `mute_self`, `voice_status`
 - Time: `current_time` (date and time, in a timezone you pass or the default)
+- Attachments: pictures (png, jpg, webp, gif) and PDFs the user attaches in chat
+  come with the message — you see pictures, and get the PDF's extracted text;
+  history only remembers `[image: name]` / `[pdf: name]` notes. Limits live in
+  `attachments.json` in the config folder (image/PDF max MB, one `max_files` cap
+  per message across both, PDF chars)
 - Skills: `read_skill` (guides like this one)
