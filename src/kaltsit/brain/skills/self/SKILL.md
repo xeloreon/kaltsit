@@ -110,6 +110,9 @@ you to sign in to Google in a browser), and the console itself (it is interactiv
 - Discord voice, only on Discord: `join_voice`, `leave_voice`, `deafen_self`,
   `mute_self`, `voice_status`
 - Time: `current_time` (date and time, in a timezone you pass or the default)
+- Schedules: `schedule` (one-time prompt at an ISO 8601 time with a UTC offset;
+  works in console chat and Discord text chat; the reply comes back there),
+  `list_schedules`, `cancel_schedule`
 - Attachments: pictures (png, jpg, webp, gif) and PDFs the user attaches in chat
   come with the message — you see pictures, and get the PDF's extracted text;
   history only remembers `[image: name]` / `[pdf: name]` notes. Limits live in

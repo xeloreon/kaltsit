@@ -33,10 +33,11 @@ from kaltsit.brain.interrupts import Interrupts, Turn, TurnInterrupted
 from kaltsit.brain.shell import with_approver
 from kaltsit.config import Config
 from kaltsit.discord_gateway.approval import ApprovalDesk
-from kaltsit.discord_gateway.bridge import ChatBridge
+from kaltsit.discord_gateway.bridge import ChatBridge, split_message
 from kaltsit.discord_gateway.listen import DiscordListener, make_sink
 from kaltsit.discord_gateway.pcm import DISCORD_RATE
 from kaltsit.discord_gateway.voice import CallControl, DiscordVoice
+from kaltsit.scheduler import Job, Target, Worker, use_target
 from kaltsit.utils.errors import ConfigError, KaltsitError
 
 log = logging.getLogger(__name__)
@@ -101,10 +102,36 @@ def build_client(config: Config, agent: Any = None):
         if config.command.approval == "ask" and not config.command.approver_id:
             log.warning("COMMAND_APPROVER_ID is not set: commands asked on Discord are refused")
 
+    scheduler_state: dict[str, Any] = {"loop": None, "worker": None}
+
+    def deliver_scheduled(job: Job) -> None:
+        """Run a due schedule's prompt and send the reply to its Discord channel."""
+        loop = scheduler_state["loop"]
+        if loop is None:
+            raise RuntimeError("Discord is not ready")
+        with use_target(job.target):
+            reply = with_approver(desk.approver(None), agent.respond, job.what, source="chat")
+        chunks = split_message(reply)
+        channel_id = job.target.channel_id
+
+        async def send() -> None:
+            channel = client.get_channel(channel_id)
+            if channel is None:
+                channel = await client.fetch_channel(channel_id)
+            for chunk in chunks:
+                await channel.send(chunk)  # pyright: ignore[reportAttributeAccessIssue]
+
+        asyncio.run_coroutine_threadsafe(send(), loop).result(timeout=60)
+
     @client.event
     async def on_ready() -> None:
         log.info("Discord: logged in as %s", client.user)
         desk.loop = asyncio.get_running_loop()
+        scheduler_state["loop"] = desk.loop
+        if scheduler_state["worker"] is None:
+            worker = Worker("discord", deliver_scheduled)
+            worker.start()
+            scheduler_state["worker"] = worker
         if call is not None and call.control.loop is None:
             # on_ready also fires on gateway reconnects: start the poller once.
             call.control.loop = asyncio.get_running_loop()
@@ -150,6 +177,11 @@ def build_client(config: Config, agent: Any = None):
                 where = desk.channel_for(
                     message.channel, is_dm=message.guild is None, author_id=message.author.id
                 )
+                target = Target(
+                    kind="discord",
+                    channel_id=message.channel.id,
+                    author_id=message.author.id,
+                )
                 chunks = await asyncio.to_thread(
                     with_approver,
                     desk.approver(where),
@@ -158,6 +190,7 @@ def build_client(config: Config, agent: Any = None):
                     turn.control,
                     turn.images,
                     turn.documents,
+                    target,
                 )
         except TurnInterrupted:
             log.info("Discord: reply to %s dropped for a follow-up", message.author.display_name)

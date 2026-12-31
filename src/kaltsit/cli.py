@@ -333,9 +333,20 @@ def run_console(config: Config) -> int:
     )
     signal.signal(processes.RESTART_SIGNAL, lambda signum, frame: console.request_restart())
     entry = processes.register_console()
+    from kaltsit import scheduler as schedules
+    from kaltsit.brain.shell import with_approver
+
+    def deliver(job: schedules.Job) -> None:
+        with schedules.use_target(job.target):
+            reply = with_approver(console.approve, agent.respond, job.what, source="chat")
+        console.write(f"\n[scheduled {job.when.strftime('%Y-%m-%d %H:%M')}] {reply}")
+
+    worker = schedules.Worker("console", deliver)
+    worker.start()
     try:
         restart = console.run()
     finally:
+        worker.stop()
         entry.unlink(missing_ok=True)
     if restart:
         _restart_in_place()

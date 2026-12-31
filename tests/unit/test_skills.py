@@ -109,6 +109,7 @@ class TestSelfSkill(unittest.TestCase):
             "SKILL_SCHEMAS",
             "CALL_SCHEMAS",
             "TIME_SCHEMAS",
+            "SCHEDULE_SCHEMAS",
         )
         for group in groups:
             for schema in getattr(toolbox, group):

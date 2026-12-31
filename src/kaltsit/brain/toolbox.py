@@ -149,6 +149,32 @@ TIME_SCHEMAS: list[dict[str, Any]] = [
     ),
 ]
 
+SCHEDULE_SCHEMAS: list[dict[str, Any]] = [
+    _function(
+        "schedule",
+        "Schedule a one-time prompt (a reminder) to run at a later time. Confirm the date, "
+        "time and wording with the user first. The prompt runs once, and the reply goes to "
+        "the chat where it was scheduled.",
+        {
+            "when": {
+                "type": "string",
+                "description": "ISO 8601 date-time with UTC offset, e.g. 2026-12-31T18:00:00+07:00",
+            },
+            "what": {"type": "string", "description": "the prompt to run at that time"},
+        },
+    ),
+    _function(
+        "list_schedules",
+        "List the pending scheduled prompts (id, time, where, prompt).",
+        {},
+    ),
+    _function(
+        "cancel_schedule",
+        "Cancel one pending scheduled prompt by its id.",
+        {"id": {"type": "string", "description": "schedule id from schedule or list_schedules"}},
+    ),
+]
+
 CALL_SCHEMAS: list[dict[str, Any]] = [
     _function("join_voice", "Join the Discord voice channel the user is in.", {}),
     _function("leave_voice", "Leave the Discord voice channel.", {}),
@@ -210,6 +236,7 @@ class Toolbox:
         files: Any = None,
         skills: Any = None,
         clock: Any = None,
+        schedules: Any = None,
     ) -> None:
         self.topics = topics
         self.facts = facts
@@ -219,6 +246,7 @@ class Toolbox:
         self.files = files
         self.skills = skills
         self.clock = clock
+        self.schedules = schedules
 
     def schemas(self) -> list[dict[str, Any]]:
         schemas = list(SCHEMAS)
@@ -234,6 +262,8 @@ class Toolbox:
             schemas += SKILL_SCHEMAS
         if self.clock is not None:
             schemas += TIME_SCHEMAS
+        if self.schedules is not None:
+            schemas += SCHEDULE_SCHEMAS
         return schemas
 
     def call(self, name: str, arguments: str, *, source: str = "model") -> str:
@@ -291,6 +321,14 @@ class Toolbox:
             )
         if self.clock is not None:
             handlers["current_time"] = lambda args: self.clock.at(str(args.get("timezone") or ""))
+        if self.schedules is not None:
+            handlers["schedule"] = lambda args: self.schedules.schedule(
+                str(args.get("when") or ""), str(args.get("what") or "")
+            )
+            handlers["list_schedules"] = lambda _args: self.schedules.list()
+            handlers["cancel_schedule"] = lambda args: self.schedules.cancel(
+                str(args.get("id") or "")
+            )
         return handlers
 
     def _memory_handlers(self) -> dict[str, Any]:

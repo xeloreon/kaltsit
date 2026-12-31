@@ -12,6 +12,7 @@ from kaltsit.brain.documents import Document
 from kaltsit.brain.images import Image
 from kaltsit.brain.interrupts import TurnControl
 from kaltsit.config import DiscordConfig
+from kaltsit.scheduler import Target, use_target
 
 #: Discord rejects anything longer; splitting is the transport's limit, not ours.
 MAX_MESSAGE = 2000
@@ -82,6 +83,7 @@ class ChatBridge:
         control: TurnControl,
         images: Sequence[Image] | None = None,
         documents: Sequence[Document] | None = None,
+        target: Target | None = None,
     ) -> list[str]:
         """One brain turn, split for the transport; a follow-up may cancel it."""
         extra: dict[str, Any] = {}
@@ -89,5 +91,6 @@ class ChatBridge:
             extra["images"] = images
         if documents:
             extra["documents"] = documents
-        answer = self.agent.respond(text, source="chat", control=control, **extra)
+        with use_target(target):
+            answer = self.agent.respond(text, source="chat", control=control, **extra)
         return split_message(answer)

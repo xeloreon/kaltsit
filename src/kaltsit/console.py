@@ -13,6 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from kaltsit import scheduler as schedules
 from kaltsit.brain.attachment_limits import MAX_FILES
 from kaltsit.brain.documents import Document, is_pdf_name, load_pdf
 from kaltsit.brain.images import Image, load_image
@@ -144,9 +145,10 @@ class Console:
                     extra["images"] = attached
                 if docs:
                     extra["documents"] = docs
-                reply = with_approver(
-                    self.approve, self.agent.respond, text, source="chat", **extra
-                )
+                with schedules.use_target(schedules.Target(kind="console")):
+                    reply = with_approver(
+                        self.approve, self.agent.respond, text, source="chat", **extra
+                    )
                 attached = []
                 docs = []
             except (KeyboardInterrupt, EOFError):
